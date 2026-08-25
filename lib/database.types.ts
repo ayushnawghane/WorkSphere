@@ -19,6 +19,7 @@ export interface Database {
       branches: {
         Row: {
           id: string;
+          organization_id: string;
           name: string;
           latitude: number;
           longitude: number;
@@ -30,6 +31,7 @@ export interface Database {
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["branches"]["Row"]> & {
+          organization_id: string;
           name: string;
           latitude: number;
           longitude: number;
@@ -40,6 +42,7 @@ export interface Database {
       profiles: {
         Row: {
           id: string;
+          organization_id: string;
           employee_code: string;
           full_name: string;
           phone: string | null;
@@ -52,6 +55,7 @@ export interface Database {
         };
         Insert: Partial<Database["public"]["Tables"]["profiles"]["Row"]> & {
           id: string;
+          organization_id: string;
           employee_code: string;
           full_name: string;
         };
@@ -69,6 +73,7 @@ export interface Database {
       attendance: {
         Row: {
           id: string;
+          organization_id: string;
           user_id: string;
           branch_id: string | null;
           attendance_date: string;
@@ -85,6 +90,7 @@ export interface Database {
           updated_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["attendance"]["Row"]> & {
+          organization_id: string;
           user_id: string;
           attendance_date: string;
         };
@@ -109,12 +115,14 @@ export interface Database {
       holidays: {
         Row: {
           id: string;
+          organization_id: string;
           date: string;
           name: string;
           branch_id: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["holidays"]["Row"]> & {
+          organization_id: string;
           date: string;
           name: string;
         };
@@ -132,6 +140,7 @@ export interface Database {
       leave_types: {
         Row: {
           id: string;
+          organization_id: string;
           name: string;
           is_paid: boolean;
           annual_quota: number | null;
@@ -140,6 +149,7 @@ export interface Database {
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["leave_types"]["Row"]> & {
+          organization_id: string;
           name: string;
         };
         Update: Partial<Database["public"]["Tables"]["leave_types"]["Row"]>;
@@ -148,6 +158,7 @@ export interface Database {
       leave_requests: {
         Row: {
           id: string;
+          organization_id: string;
           user_id: string;
           leave_type_id: string;
           start_date: string;
@@ -162,6 +173,7 @@ export interface Database {
           updated_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["leave_requests"]["Row"]> & {
+          organization_id: string;
           user_id: string;
           leave_type_id: string;
           start_date: string;
@@ -185,9 +197,42 @@ export interface Database {
           },
         ];
       };
+      organizations: {
+        Row: {
+          id: string;
+          name: string;
+          is_active: boolean;
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["organizations"]["Row"]> & {
+          name: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["organizations"]["Row"]>;
+        Relationships: [];
+      };
+      platform_admins: {
+        Row: {
+          id: string;
+          created_at: string;
+        };
+        Insert: Partial<Database["public"]["Tables"]["platform_admins"]["Row"]> & {
+          id: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["platform_admins"]["Row"]>;
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      is_platform_admin: {
+        Args: Record<PropertyKey, never>;
+        Returns: boolean;
+      };
+      current_org_id: {
+        Args: Record<PropertyKey, never>;
+        Returns: string;
+      };
+    };
   };
 }
 
@@ -197,3 +242,4 @@ export type Attendance = Database["public"]["Tables"]["attendance"]["Row"];
 export type Holiday = Database["public"]["Tables"]["holidays"]["Row"];
 export type LeaveType = Database["public"]["Tables"]["leave_types"]["Row"];
 export type LeaveRequest = Database["public"]["Tables"]["leave_requests"]["Row"];
+export type Organization = Database["public"]["Tables"]["organizations"]["Row"];

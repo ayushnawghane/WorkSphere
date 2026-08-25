@@ -1,6 +1,31 @@
+import { redirect } from "next/navigation";
 import { BottomNav } from "@/components/BottomNav";
+import { createClient } from "@/lib/supabase/server";
 
-export default function AppLayout({ children }: { children: React.ReactNode }) {
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (user) {
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("organization_id")
+      .eq("id", user.id)
+      .single();
+
+    if (profile) {
+      const { data: organization } = await supabase
+        .from("organizations")
+        .select("is_active")
+        .eq("id", profile.organization_id)
+        .single();
+
+      if (organization && !organization.is_active) redirect("/suspended");
+    }
+  }
+
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col">
       <main className="safe-top flex-1 pb-24">{children}</main>

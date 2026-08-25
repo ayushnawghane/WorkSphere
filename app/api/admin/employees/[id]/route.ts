@@ -44,14 +44,22 @@ export async function PATCH(
     .from("profiles")
     .update(update)
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .select("*")
     .single();
 
   if (error) {
     const duplicateCode = error.code === "23505";
+    const notFound = error.code === "PGRST116";
     return NextResponse.json(
-      { msg: duplicateCode ? "That employee code is already in use" : "Could not update employee" },
-      { status: duplicateCode ? 422 : 500 }
+      {
+        msg: duplicateCode
+          ? "That employee code is already in use"
+          : notFound
+            ? "Employee not found"
+            : "Could not update employee",
+      },
+      { status: duplicateCode ? 422 : notFound ? 404 : 500 }
     );
   }
 
@@ -78,11 +86,16 @@ export async function DELETE(
     .from("profiles")
     .update({ is_active: false })
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .select("*")
     .single();
 
   if (error) {
-    return NextResponse.json({ msg: "Could not deactivate employee" }, { status: 500 });
+    const notFound = error.code === "PGRST116";
+    return NextResponse.json(
+      { msg: notFound ? "Employee not found" : "Could not deactivate employee" },
+      { status: notFound ? 404 : 500 }
+    );
   }
 
   return NextResponse.json({ employee: data });

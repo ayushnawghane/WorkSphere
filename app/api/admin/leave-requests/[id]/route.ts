@@ -24,6 +24,7 @@ export async function PATCH(
     .from("leave_requests")
     .select("status")
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .maybeSingle();
 
   if (!existing) {
@@ -42,6 +43,7 @@ export async function PATCH(
       reviewed_at: new Date().toISOString(),
     })
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .select("*")
     .single();
 

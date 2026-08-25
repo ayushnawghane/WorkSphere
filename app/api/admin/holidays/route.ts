@@ -10,7 +10,11 @@ export async function GET(request: NextRequest) {
   const year = searchParams.get("year");
 
   const admin = createAdminClient();
-  let query = admin.from("holidays").select("*").order("date");
+  let query = admin
+    .from("holidays")
+    .select("*")
+    .eq("organization_id", auth.organizationId)
+    .order("date");
   if (year) {
     query = query.gte("date", `${year}-01-01`).lte("date", `${year}-12-31`);
   }
@@ -40,7 +44,7 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("holidays")
-    .insert({ name, date, branch_id })
+    .insert({ organization_id: auth.organizationId, name, date, branch_id })
     .select("*")
     .single();
 

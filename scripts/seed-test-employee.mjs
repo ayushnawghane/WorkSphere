@@ -1,10 +1,12 @@
-// Creates one test branch + one test employee (auth user + profile row) so
-// you can log in and try the punch in/out flow immediately. Safe to re-run
-// — it updates the existing branch/profile instead of duplicating them.
+// Creates a test organization (if needed) + one test branch + one test
+// employee (auth user + profile row) so you can log in and try the punch
+// in/out flow immediately. Safe to re-run — it updates the existing
+// org/branch/profile instead of duplicating them.
 //
 // Usage: node --env-file=.env.local scripts/seed-test-employee.mjs
 //
 // Optional overrides (env vars), all have defaults:
+//   SEED_ORG_NAME
 //   SEED_EMPLOYEE_EMAIL, SEED_EMPLOYEE_PASSWORD, SEED_EMPLOYEE_NAME, SEED_EMPLOYEE_CODE
 //   SEED_BRANCH_NAME, SEED_BRANCH_LAT, SEED_BRANCH_LNG, SEED_BRANCH_RADIUS
 //
@@ -23,6 +25,7 @@ if (!url || !serviceKey) {
   process.exit(1);
 }
 
+const orgName = process.env.SEED_ORG_NAME || "Test Org";
 const email = process.env.SEED_EMPLOYEE_EMAIL || "test@worksphere.dev";
 const password = process.env.SEED_EMPLOYEE_PASSWORD || "TestPass123!";
 const fullName = process.env.SEED_EMPLOYEE_NAME || "Test Employee";
@@ -38,10 +41,21 @@ const admin = createClient(url, serviceKey, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
 
-// --- 1. Branch: find-by-name, else insert -----------------------------
+// --- 1. Organization: find-by-name, else insert -------------------------
+let { data: org } = await admin.from("organizations").select("*").eq("name", orgName).maybeSingle();
+
+if (org) {
+  console.log(`Using existing organization "${orgName}" (${org.id})`);
+} else {
+  ({ data: org } = await admin.from("organizations").insert({ name: orgName }).select().single());
+  console.log(`Created organization "${orgName}" (${org.id})`);
+}
+
+// --- 2. Branch: find-by-name within this org, else insert --------------
 let { data: branch } = await admin
   .from("branches")
   .select("*")
+  .eq("organization_id", org.id)
   .eq("name", branchName)
   .maybeSingle();
 
@@ -56,13 +70,19 @@ if (branch) {
 } else {
   ({ data: branch } = await admin
     .from("branches")
-    .insert({ name: branchName, latitude: branchLat, longitude: branchLng, radius_meters: branchRadius })
+    .insert({
+      organization_id: org.id,
+      name: branchName,
+      latitude: branchLat,
+      longitude: branchLng,
+      radius_meters: branchRadius,
+    })
     .select()
     .single());
   console.log(`Created branch "${branchName}" (${branch.id})`);
 }
 
-// --- 2. Auth user: create, or reuse if the email already exists --------
+// --- 3. Auth user: create, or reuse if the email already exists --------
 let userId;
 const { data: created, error: createError } = await admin.auth.admin.createUser({
   email,
@@ -90,10 +110,11 @@ if (created?.user) {
   throw createError;
 }
 
-// --- 3. Profile: upsert, linked to the auth user + branch --------------
+// --- 4. Profile: upsert, linked to the auth user + org + branch --------
 const { error: profileError } = await admin.from("profiles").upsert(
   {
     id: userId,
+    organization_id: org.id,
     employee_code: employeeCode,
     full_name: fullName,
     branch_id: branch.id,

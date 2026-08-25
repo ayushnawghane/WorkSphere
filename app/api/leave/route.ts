@@ -71,20 +71,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ msg: "Half-day leave must be a single date" }, { status: 422 });
   }
 
-  const { data: leaveType } = await supabase
-    .from("leave_types")
-    .select("id")
-    .eq("id", leave_type_id)
-    .eq("is_active", true)
-    .maybeSingle();
+  const [{ data: leaveType }, { data: organizationId }] = await Promise.all([
+    supabase.from("leave_types").select("id").eq("id", leave_type_id).eq("is_active", true).maybeSingle(),
+    supabase.rpc("current_org_id"),
+  ]);
 
   if (!leaveType) {
     return NextResponse.json({ msg: "Invalid leave type" }, { status: 422 });
+  }
+  if (!organizationId) {
+    return NextResponse.json({ msg: "Profile not found" }, { status: 404 });
   }
 
   const { data, error } = await supabase
     .from("leave_requests")
     .insert({
+      organization_id: organizationId,
       user_id: user.id,
       leave_type_id,
       start_date,

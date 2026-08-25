@@ -30,11 +30,16 @@ export async function PATCH(
     .from("holidays")
     .update(update)
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .select("*")
     .single();
 
   if (error) {
-    return NextResponse.json({ msg: "Could not update holiday" }, { status: 500 });
+    const notFound = error.code === "PGRST116";
+    return NextResponse.json(
+      { msg: notFound ? "Holiday not found" : "Could not update holiday" },
+      { status: notFound ? 404 : 500 }
+    );
   }
 
   return NextResponse.json({ holiday: data });
@@ -49,7 +54,11 @@ export async function DELETE(
 
   const { id } = await params;
   const admin = createAdminClient();
-  const { error } = await admin.from("holidays").delete().eq("id", id);
+  const { error } = await admin
+    .from("holidays")
+    .delete()
+    .eq("id", id)
+    .eq("organization_id", auth.organizationId);
 
   if (error) {
     return NextResponse.json({ msg: "Could not delete holiday" }, { status: 500 });

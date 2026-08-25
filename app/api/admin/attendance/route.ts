@@ -30,17 +30,28 @@ export async function GET(request: NextRequest) {
     { data: leaveRows },
     { data: leaveTypes },
   ] = await Promise.all([
-    admin.from("profiles").select("*").order("full_name"),
-    admin.from("branches").select("*"),
-    admin.from("attendance").select("*").gte("attendance_date", startDate).lte("attendance_date", endDate),
-    admin.from("holidays").select("date, name, branch_id").gte("date", startDate).lte("date", endDate),
+    admin.from("profiles").select("*").eq("organization_id", auth.organizationId).order("full_name"),
+    admin.from("branches").select("*").eq("organization_id", auth.organizationId),
+    admin
+      .from("attendance")
+      .select("*")
+      .eq("organization_id", auth.organizationId)
+      .gte("attendance_date", startDate)
+      .lte("attendance_date", endDate),
+    admin
+      .from("holidays")
+      .select("date, name, branch_id")
+      .eq("organization_id", auth.organizationId)
+      .gte("date", startDate)
+      .lte("date", endDate),
     admin
       .from("leave_requests")
       .select("user_id, start_date, end_date, is_half_day, leave_type_id")
+      .eq("organization_id", auth.organizationId)
       .eq("status", "approved")
       .lte("start_date", endDate)
       .gte("end_date", startDate),
-    admin.from("leave_types").select("id, name"),
+    admin.from("leave_types").select("id, name").eq("organization_id", auth.organizationId),
   ]);
 
   if (profilesError || rowsError) {

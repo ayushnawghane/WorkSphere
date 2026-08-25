@@ -79,6 +79,7 @@ export async function POST(request: NextRequest) {
     .from("attendance")
     .select("*")
     .eq("user_id", user.id)
+    .eq("organization_id", profile.organization_id)
     .eq("attendance_date", attendance_date)
     .maybeSingle();
 
@@ -116,6 +117,7 @@ export async function POST(request: NextRequest) {
       ? await admin
           .from("attendance")
           .insert({
+            organization_id: profile.organization_id,
             user_id: user.id,
             branch_id: profile.branch_id,
             attendance_date,

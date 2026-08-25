@@ -18,16 +18,20 @@ export async function GET(request: NextRequest) {
   const admin = createAdminClient();
 
   const [{ data: profiles }, { data: branches }, { data: leaveTypes }] = await Promise.all([
-    admin.from("profiles").select("id, full_name, employee_code, branch_id"),
-    admin.from("branches").select("id, name"),
-    admin.from("leave_types").select("id, name, is_paid"),
+    admin.from("profiles").select("id, full_name, employee_code, branch_id").eq("organization_id", auth.organizationId),
+    admin.from("branches").select("id, name").eq("organization_id", auth.organizationId),
+    admin.from("leave_types").select("id, name, is_paid").eq("organization_id", auth.organizationId),
   ]);
 
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
   const branchNameById = new Map((branches ?? []).map((b) => [b.id, b.name]));
   const leaveTypeById = new Map((leaveTypes ?? []).map((lt) => [lt.id, lt]));
 
-  let query = admin.from("leave_requests").select("*").order("created_at", { ascending: false });
+  let query = admin
+    .from("leave_requests")
+    .select("*")
+    .eq("organization_id", auth.organizationId)
+    .order("created_at", { ascending: false });
   if (status) query = query.eq("status", status);
   if (employeeId) query = query.eq("user_id", employeeId);
 

@@ -45,7 +45,8 @@ npm run icons     # regenerates public/icons/* and app/icon.png (already committ
 npm run dev
 ```
 
-`npm run seed` prints a test login (email/password) at the end. Without
+`npm run seed` creates a test organization, branch, and employee, and
+prints a test login (email/password) at the end. Without
 `SEED_BRANCH_LAT`/`SEED_BRANCH_LNG` set, it creates the test employee with
 geofencing off so you can punch in/out from anywhere immediately; pass real
 coordinates to test the geofence for real — see the comment header in
@@ -78,6 +79,35 @@ never trusting the client:
 See the full design in the plan this app was built from, or skim
 `app/api/attendance/*/route.ts` and `components/PunchScreen.tsx`.
 
+## Multi-tenant model
+
+This is a multi-tenant SaaS: every company using it is an `organizations`
+row, and every table (`branches`, `profiles`, `attendance`, `holidays`,
+`leave_types`, `leave_requests`) belongs to exactly one org. A company's
+own admin (`profiles.role = 'admin'`) manages that company from
+`/admin/*` — branches, employees, holidays, leave, and attendance reports
+— and can never see another organization's data (enforced both in the
+`app/api/admin/**` route handlers and, as a backstop, in RLS via
+`current_org_id()`; see `db/013_organizations.sql`/`db/014_org_scoped_rls.sql`).
+
+**Platform admins** are a separate concept from any org's `admin` role —
+they don't belong to an organization at all. From `/platform/*` they
+create new client organizations (with that org's first admin login) and
+suspend/reactivate accounts. To make an account a platform admin:
+
+```
+node --env-file=.env.local -e "
+import('@supabase/supabase-js').then(async ({ createClient }) => {
+  const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+  await admin.from('platform_admins').insert({ id: '<auth-user-id>' });
+});
+"
+```
+
+There's no public signup page by design — new organizations are created
+from `/platform/organizations`, not self-serve (see the plan this feature
+was built from for why).
+
 ## Deploy to Vercel
 
 1. Push this repo to GitHub.
@@ -97,15 +127,28 @@ See the full design in the plan this app was built from, or skim
 ```
 app/
   login/                 sign-in
+  suspended/             shown to a suspended org's users instead of the app
   (app)/home/            punch in/out screen
   (app)/history/         monthly attendance history + filters
+  (app)/leave/           employee: apply for / view leave requests
   (app)/profile/         employee info + sign out
+  (app)/admin/           one company's admin panel (branches, employees,
+                          holidays, leave types, leave requests, reports)
+  platform/               platform admin only — manage client organizations
   api/attendance/        today / punch / history route handlers
+  api/leave/              employee leave request routes
+  api/admin/              one company's admin API (org-scoped)
+  api/platform/           platform admin API (spans all organizations)
 components/              UI + screen components
-lib/                     supabase clients, geo helper, shared types/utils
+  admin/                    branch/employee form components
+  platform/                 organization form component
+lib/
+  supabase/                 session/admin/platform-admin clients + guards
+  attendance.ts              present/absent/late/holiday/leave day-status logic
+  geo.ts, leave.ts, utils.ts  shared helpers
 db/                      Supabase SQL migrations (see db/README.md)
 scripts/
   generate-icons.mjs        regenerates the PWA icon set
   run-migrations.mjs        applies db/*.sql (npm run migrate)
-  seed-test-employee.mjs    creates a test branch + employee (npm run seed)
+  seed-test-employee.mjs    creates a test org + branch + employee (npm run seed)
 ```

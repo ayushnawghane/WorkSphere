@@ -29,6 +29,8 @@ a `public._migrations` table, so each file only ever runs once. Re-running
 | `010_holidays.sql` | `holidays` table (date, name, optional branch scope) — shown to employees and excluded from "Absent" in reports. |
 | `011_leave_types.sql` | `leave_types` master (name, paid/unpaid, informational annual quota). |
 | `012_leave_requests.sql` | `leave_requests` — employee apply / admin approve-reject workflow. |
+| `013_organizations.sql` | `organizations` + `platform_admins` tables, `is_platform_admin()`/`current_org_id()` helpers, `organization_id` added (and backfilled) on every tenant table. Multi-tenant conversion. |
+| `014_org_scoped_rls.sql` | Updates every "everyone"/"any admin" RLS policy to also require `organization_id = current_org_id()`, so one organization can never see another's data. |
 
 ## Notes
 
@@ -37,9 +39,21 @@ a `public._migrations` table, so each file only ever runs once. Re-running
   grants `authenticated` explicit table privileges to compensate — if that
   file hasn't run, every query will fail with a `42501 permission denied`
   error even though RLS looks correct.
-- Employees are provisioned manually (not self-signup): create the auth user
-  in Supabase Auth first, then insert a matching row into `profiles` with
-  the same `id`.
+- **Multi-tenant since `013`/`014`**: every table (`branches`, `profiles`,
+  `attendance`, `holidays`, `leave_types`, `leave_requests`) belongs to one
+  `organizations` row. `app/api/admin/**` routes filter by
+  `organizationId` (from `requireAdmin()`) on every query — RLS's
+  `current_org_id()` checks are the backstop, not the primary boundary,
+  same philosophy as the admin/employee role split. Employee-facing
+  routes (`attendance/*`, `leave/*`) rely on RLS directly.
+- **Platform admins** (`platform_admins` table) are a separate concept from
+  org `role='admin'` — they don't belong to any organization, and manage
+  *all* organizations from `/platform/*`, which always uses the
+  service-role client (never relies on RLS for cross-org access).
+- Organizations and their first admin login are created from
+  `/platform/organizations` (or `scripts/seed-test-employee.mjs` locally,
+  which creates a test org too). Employees within an org are provisioned by
+  that org's own admin from `/admin/employees`.
 - Seed at least one row in `branches` with real `latitude`/`longitude` before
   testing punch in/out, and point a profile's `branch_id` at it.
 - All punch in/out writes happen through the app's server-side Route

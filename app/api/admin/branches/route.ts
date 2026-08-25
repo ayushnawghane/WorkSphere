@@ -10,6 +10,7 @@ export async function GET() {
   const { data, error } = await admin
     .from("branches")
     .select("*")
+    .eq("organization_id", auth.organizationId)
     .order("name");
 
   if (error) {
@@ -42,7 +43,16 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("branches")
-    .insert({ name, latitude, longitude, radius_meters, working_days, work_start_time, work_end_time })
+    .insert({
+      organization_id: auth.organizationId,
+      name,
+      latitude,
+      longitude,
+      radius_meters,
+      working_days,
+      work_start_time,
+      work_end_time,
+    })
     .select("*")
     .single();
 

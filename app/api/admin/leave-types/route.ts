@@ -7,7 +7,11 @@ export async function GET() {
   if (!auth.ok) return auth.response;
 
   const admin = createAdminClient();
-  const { data, error } = await admin.from("leave_types").select("*").order("name");
+  const { data, error } = await admin
+    .from("leave_types")
+    .select("*")
+    .eq("organization_id", auth.organizationId)
+    .order("name");
 
   if (error) {
     return NextResponse.json({ msg: "Could not load leave types" }, { status: 500 });
@@ -39,7 +43,7 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("leave_types")
-    .insert({ name, is_paid, annual_quota, color })
+    .insert({ organization_id: auth.organizationId, name, is_paid, annual_quota, color })
     .select("*")
     .single();
 

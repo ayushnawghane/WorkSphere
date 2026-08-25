@@ -18,6 +18,20 @@ export async function POST(
   }
 
   const admin = createAdminClient();
+
+  // auth.users has no organization_id to filter by directly — confirm the
+  // target profile belongs to the caller's org before touching their login.
+  const { data: targetProfile } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("id", id)
+    .eq("organization_id", auth.organizationId)
+    .maybeSingle();
+
+  if (!targetProfile) {
+    return NextResponse.json({ msg: "Employee not found" }, { status: 404 });
+  }
+
   const { error } = await admin.auth.admin.updateUserById(id, { password });
 
   if (error) {

@@ -37,14 +37,22 @@ export async function PATCH(
     .from("leave_types")
     .update(update)
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .select("*")
     .single();
 
   if (error) {
     const duplicateName = error.code === "23505";
+    const notFound = error.code === "PGRST116";
     return NextResponse.json(
-      { msg: duplicateName ? "That leave type name is already in use" : "Could not update leave type" },
-      { status: duplicateName ? 422 : 500 }
+      {
+        msg: duplicateName
+          ? "That leave type name is already in use"
+          : notFound
+            ? "Leave type not found"
+            : "Could not update leave type",
+      },
+      { status: duplicateName ? 422 : notFound ? 404 : 500 }
     );
   }
 

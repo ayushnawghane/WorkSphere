@@ -36,11 +36,16 @@ export async function PATCH(
     .from("branches")
     .update(update)
     .eq("id", id)
+    .eq("organization_id", auth.organizationId)
     .select("*")
     .single();
 
   if (error) {
-    return NextResponse.json({ msg: "Could not update branch" }, { status: 500 });
+    const notFound = error.code === "PGRST116";
+    return NextResponse.json(
+      { msg: notFound ? "Branch not found" : "Could not update branch" },
+      { status: notFound ? 404 : 500 }
+    );
   }
 
   return NextResponse.json({ branch: data });

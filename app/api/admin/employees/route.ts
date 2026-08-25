@@ -19,6 +19,7 @@ export async function GET() {
         const { data, error } = await admin
           .from("profiles")
           .select("*")
+          .eq("organization_id", auth.organizationId)
           .order("full_name")
           .range((page - 1) * pageSize, page * pageSize - 1);
         if (error) throw error;
@@ -34,7 +35,10 @@ export async function GET() {
     return NextResponse.json({ msg: "Could not load employees" }, { status: 500 });
   }
 
-  const { data: branches } = await admin.from("branches").select("id, name");
+  const { data: branches } = await admin
+    .from("branches")
+    .select("id, name")
+    .eq("organization_id", auth.organizationId);
 
   const branchNameById = new Map((branches ?? []).map((b) => [b.id, b.name]));
   const emailById = new Map(users.map((u) => [u.id, u.email ?? null]));
@@ -93,6 +97,7 @@ export async function POST(request: NextRequest) {
     .from("profiles")
     .insert({
       id: created.user.id,
+      organization_id: auth.organizationId,
       employee_code,
       full_name,
       phone,
