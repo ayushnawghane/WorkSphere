@@ -85,7 +85,9 @@ export default function AdminLeaveTypesPage() {
   return (
     <div className="flex flex-col gap-5 px-5 pt-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[var(--text)]">Leave Types</h1>
+        <h1 data-tour="admin-leave-types-header" className="text-2xl font-bold text-[var(--text)]">
+          Leave Types
+        </h1>
         <button
           onClick={openCreate}
           className="flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"

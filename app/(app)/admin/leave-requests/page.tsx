@@ -89,7 +89,9 @@ export default function AdminLeaveRequestsPage() {
 
   return (
     <div className="flex flex-col gap-5 px-5 pt-6">
-      <h1 className="text-2xl font-bold text-[var(--text)]">Leave Requests</h1>
+      <h1 data-tour="admin-leave-requests-header" className="text-2xl font-bold text-[var(--text)]">
+        Leave Requests
+      </h1>
 
       <div className="flex flex-col gap-2">
         <div className="flex gap-2">

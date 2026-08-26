@@ -95,6 +95,7 @@ export function LeaveScreen() {
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-[var(--text)]">Leave</h1>
         <button
+          data-tour="leave-apply-button"
           onClick={() => setSheetOpen(true)}
           className="flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
         >

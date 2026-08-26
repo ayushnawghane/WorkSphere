@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { BottomNav } from "@/components/BottomNav";
+import { TourProvider } from "@/components/tour/TourProvider";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -27,9 +28,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col">
-      <main className="safe-top flex-1 pb-24">{children}</main>
-      <BottomNav />
-    </div>
+    <TourProvider>
+      <div className="mx-auto flex min-h-screen max-w-md flex-col">
+        <main className="safe-top flex-1 pb-24">{children}</main>
+        <BottomNav />
+      </div>
+    </TourProvider>
   );
 }

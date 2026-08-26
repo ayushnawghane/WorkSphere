@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, Building2, MapPinned, LogOut, BadgeCheck, KeyRound, Bell, BellOff } from "lucide-react";
+import { User, Building2, MapPinned, LogOut, BadgeCheck, KeyRound, Bell, BellOff, HelpCircle } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -11,10 +11,12 @@ import { Field, inputClass } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { createClient } from "@/lib/supabase/client";
 import { getPushStatus, subscribeToPush, unsubscribeFromPush, type PushStatus } from "@/lib/push-client";
+import { useTour } from "@/components/tour/TourProvider";
 import type { Branch, Profile } from "@/lib/database.types";
 
 export function ProfileScreen() {
   const router = useRouter();
+  const { startTour } = useTour();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [branch, setBranch] = useState<Branch | null>(null);
   const [loading, setLoading] = useState(true);
@@ -123,6 +125,10 @@ export function ProfileScreen() {
 
       <Button variant="secondary" fullWidth onClick={() => setPasswordSheetOpen(true)}>
         <KeyRound className="size-4" /> Change password
+      </Button>
+
+      <Button variant="secondary" fullWidth onClick={startTour}>
+        <HelpCircle className="size-4" /> How this app works
       </Button>
 
       <Button variant="secondary" fullWidth loading={signingOut} onClick={signOut}>

@@ -33,6 +33,7 @@ a `public._migrations` table, so each file only ever runs once. Re-running
 | `014_org_scoped_rls.sql` | Updates every "everyone"/"any admin" RLS policy to also require `organization_id = current_org_id()`, so one organization can never see another's data. |
 | `015_notifications.sql` | `notifications` table — in-app + email notification center. Read/mark-read RLS for the owning user only; rows are always inserted by service-role Route Handlers. |
 | `016_push_subscriptions.sql` | `push_subscriptions` table — stores each device's Web Push endpoint/keys so the server can send browser push notifications. Full select/insert/update/delete RLS for the owning user. |
+| `017_profile_tour.sql` | `profiles.tour_completed_at` — tracks whether an employee has finished (or skipped) the in-app onboarding tour, so it auto-launches once and can be replayed manually from Profile. |
 
 ## Notes
 

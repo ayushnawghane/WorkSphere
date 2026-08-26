@@ -46,7 +46,7 @@ export function HistoryScreen() {
 
   return (
     <div className="flex flex-col gap-5 px-5 pt-6">
-      <div>
+      <div data-tour="history-header">
         <h1 className="text-2xl font-bold text-[var(--text)]">Attendance History</h1>
         <p className="mt-1 text-sm text-[var(--text-muted)]">
           Review your punch records by month

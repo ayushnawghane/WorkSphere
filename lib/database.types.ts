@@ -51,6 +51,7 @@ export interface Database {
           is_active: boolean;
           role: "employee" | "admin";
           punch_type: "app" | "selfie";
+          tour_completed_at: string | null;
           created_at: string;
         };
         Insert: Partial<Database["public"]["Tables"]["profiles"]["Row"]> & {

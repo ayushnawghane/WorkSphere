@@ -40,7 +40,9 @@ export default async function AdminDashboardPage() {
 
   return (
     <div className="flex flex-col gap-6 px-5 pt-6">
-      <h1 className="text-2xl font-bold text-[var(--text)]">Admin</h1>
+      <h1 data-tour="admin-dashboard-header" className="text-2xl font-bold text-[var(--text)]">
+        Admin
+      </h1>
 
       <div className="grid grid-cols-3 gap-3">
         <Card className="flex flex-col items-center gap-0.5 py-4">

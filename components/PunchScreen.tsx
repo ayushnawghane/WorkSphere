@@ -141,7 +141,9 @@ export function PunchScreen() {
               {greeting}, {firstName || "there"}
             </h1>
           )}
-          <NotificationBell />
+          <div data-tour="notification-bell">
+            <NotificationBell />
+          </div>
         </div>
         {branch && (
           <>
@@ -196,6 +198,7 @@ export function PunchScreen() {
             />
           )}
           <motion.button
+            data-tour="punch-button"
             whileTap={{ scale: 0.95 }}
             onClick={startPunch}
             disabled={doneForToday || busy || loading}

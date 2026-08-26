@@ -150,7 +150,9 @@ export default function AdminReportsPage() {
   return (
     <div className="flex flex-col gap-5 px-5 pt-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[var(--text)]">Reports</h1>
+        <h1 data-tour="admin-reports-header" className="text-2xl font-bold text-[var(--text)]">
+          Reports
+        </h1>
         <button
           onClick={exportCsv}
           disabled={visibleReports.length === 0}
