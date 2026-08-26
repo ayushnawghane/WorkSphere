@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { leaveRequestDayCount } from "@/lib/leave";
+import { notifyOrgAdmins } from "@/lib/notifications";
 
 export async function GET() {
   const supabase = await createClient();
@@ -71,22 +73,22 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ msg: "Half-day leave must be a single date" }, { status: 422 });
   }
 
-  const [{ data: leaveType }, { data: organizationId }] = await Promise.all([
-    supabase.from("leave_types").select("id").eq("id", leave_type_id).eq("is_active", true).maybeSingle(),
-    supabase.rpc("current_org_id"),
+  const [{ data: leaveType }, { data: profile }] = await Promise.all([
+    supabase.from("leave_types").select("id, name").eq("id", leave_type_id).eq("is_active", true).maybeSingle(),
+    supabase.from("profiles").select("full_name, organization_id").eq("id", user.id).single(),
   ]);
 
   if (!leaveType) {
     return NextResponse.json({ msg: "Invalid leave type" }, { status: 422 });
   }
-  if (!organizationId) {
+  if (!profile) {
     return NextResponse.json({ msg: "Profile not found" }, { status: 404 });
   }
 
   const { data, error } = await supabase
     .from("leave_requests")
     .insert({
-      organization_id: organizationId,
+      organization_id: profile.organization_id,
       user_id: user.id,
       leave_type_id,
       start_date,
@@ -101,6 +103,13 @@ export async function POST(request: NextRequest) {
   if (error) {
     return NextResponse.json({ msg: "Could not submit leave request" }, { status: 500 });
   }
+
+  await notifyOrgAdmins(createAdminClient(), profile.organization_id, {
+    type: "leave_submitted",
+    title: `New leave request from ${profile.full_name}`,
+    body: `${leaveType.name} · ${start_date}${end_date !== start_date ? ` to ${end_date}` : ""}`,
+    link: "/admin/leave-requests",
+  });
 
   return NextResponse.json({ request: data });
 }

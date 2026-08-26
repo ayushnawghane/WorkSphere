@@ -6,9 +6,11 @@ Supabase for auth/database/storage — free-tier friendly, no server to manage.
 ## Stack
 
 - **Next.js 15** (App Router, TypeScript) — frontend + API Route Handlers
-- **Supabase** — Postgres, Auth (email/password), Storage (punch selfies)
+- **Supabase** — Postgres, Auth (email/password + forgot-password recovery), Storage (punch selfies)
 - **Tailwind CSS** + **framer-motion** for the UI
-- **@ducanh2912/next-pwa** for installability / offline fallback
+- **@ducanh2912/next-pwa** for installability / offline fallback, plus a
+  custom service worker (`worker/index.js`) for Web Push
+- **Resend** — transactional email for notifications and org welcome mail
 
 ## 1. Create a Supabase project
 
@@ -34,6 +36,18 @@ Fill in from Supabase:
   **"Connect"** button → **Session pooler** tab. (Newer Supabase projects'
   *direct* `db.<ref>.supabase.co` host is IPv6-only and often unreachable;
   the pooler is IPv4-compatible and what `npm run migrate` uses.)
+- `RESEND_API_KEY` — free at [resend.com](https://resend.com) (no card
+  required); used for notification and forgot-password emails. Without it,
+  the app still works — emails are just skipped with a console warning.
+- `NEXT_PUBLIC_SITE_URL` — the deployed URL (e.g. `https://your-app.vercel.app`),
+  used to build links inside emails and the password-reset redirect.
+- `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` — a
+  Web Push key pair for browser push notifications. Generate your own with:
+  ```
+  node -e "const w=require('web-push');const k=w.generateVAPIDKeys();console.log(k)"
+  ```
+  `VAPID_SUBJECT` is a `mailto:` address the push service can contact you
+  at, e.g. `mailto:you@example.com`.
 
 ## 3. Install, migrate, seed, run
 
@@ -108,6 +122,41 @@ There's no public signup page by design — new organizations are created
 from `/platform/organizations`, not self-serve (see the plan this feature
 was built from for why).
 
+## Notifications, push, and forgot-password
+
+- **In-app notifications** — a bell icon (`components/NotificationBell.tsx`)
+  shows an unread-count badge and links to `/notifications`
+  (`components/NotificationsScreen.tsx`). Every notification is written by
+  a service-role Route Handler via `lib/notifications.ts`'s `notify()` /
+  `notifyOrgAdmins()` helpers, never inserted directly by the client — RLS
+  (`db/015_notifications.sql`) only grants the owning user select/mark-read.
+- **Email** — the same `notify()` call also sends an email via
+  `lib/email.ts` (Resend). Email is best-effort: a failed send is logged
+  and swallowed, never allowed to break the action that triggered it
+  (leave approval, org creation, etc.).
+- **Web Push** — a PWA-only extra: with `NEXT_PUBLIC_VAPID_PUBLIC_KEY`
+  configured, `components/ProfileScreen.tsx` offers a "turn on push
+  notifications" toggle. The browser subscription is stored in
+  `push_subscriptions` (`db/016_push_subscriptions.sql`) and
+  `lib/push.ts` sends to it server-side alongside the in-app/email
+  notification. The custom service worker in `worker/index.js` handles the
+  `push` and `notificationclick` events (bundled in automatically by
+  `@ducanh2912/next-pwa`'s `customWorkerSrc`). Requires a production build
+  (`npm run build && npm run start`) to test — the service worker is
+  disabled in `next dev`.
+- Notification events currently wired up: leave request submitted (→ org
+  admins), leave approved/rejected (→ the employee), organization created
+  (→ its first admin, welcome email — deliberately excludes the password),
+  organization suspended (→ its admins).
+- **Forgot password** uses Supabase Auth's built-in recovery flow directly
+  (no Resend involved): `/forgot-password` calls
+  `resetPasswordForEmail()`, the emailed link lands on `/reset-password`,
+  which listens for the `PASSWORD_RECOVERY` auth event and calls
+  `updateUser({ password })`. **One manual step required**: add
+  `<your-site-url>/reset-password` to Supabase Dashboard →
+  Authentication → URL Configuration → Redirect URLs, or the emailed link
+  won't work.
+
 ## Deploy to Vercel
 
 1. Push this repo to GitHub.
@@ -127,16 +176,21 @@ was built from for why).
 ```
 app/
   login/                 sign-in
+  forgot-password/       request a password reset email
+  reset-password/        set a new password from the emailed link
   suspended/             shown to a suspended org's users instead of the app
   (app)/home/            punch in/out screen
   (app)/history/         monthly attendance history + filters
   (app)/leave/           employee: apply for / view leave requests
+  (app)/notifications/   employee: in-app notification center
   (app)/profile/         employee info + sign out
   (app)/admin/           one company's admin panel (branches, employees,
                           holidays, leave types, leave requests, reports)
   platform/               platform admin only — manage client organizations
   api/attendance/        today / punch / history route handlers
   api/leave/              employee leave request routes
+  api/notifications/      in-app notification list / mark-read routes
+  api/push/                Web Push subscribe/unsubscribe routes
   api/admin/              one company's admin API (org-scoped)
   api/platform/           platform admin API (spans all organizations)
 components/              UI + screen components
@@ -145,7 +199,9 @@ components/              UI + screen components
 lib/
   supabase/                 session/admin/platform-admin clients + guards
   attendance.ts              present/absent/late/holiday/leave day-status logic
+  email.ts, notifications.ts, push.ts, push-client.ts  notification/email/push helpers
   geo.ts, leave.ts, utils.ts  shared helpers
+worker/                  custom service worker source (Web Push handlers)
 db/                      Supabase SQL migrations (see db/README.md)
 scripts/
   generate-icons.mjs        regenerates the PWA icon set

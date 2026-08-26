@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Eye, EyeOff, Mail, Lock, MapPin, AlertCircle } from "lucide-react";
@@ -99,6 +100,13 @@ export function LoginForm() {
               {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           </div>
+
+          <Link
+            href="/forgot-password"
+            className="block text-right text-xs font-medium text-brand-600 dark:text-brand-300"
+          >
+            Forgot password?
+          </Link>
 
           {error && (
             <motion.div

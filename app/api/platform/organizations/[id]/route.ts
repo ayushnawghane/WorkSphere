@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notifyOrgAdmins } from "@/lib/notifications";
 import type { Organization } from "@/lib/database.types";
 
 export async function PATCH(
@@ -31,6 +32,16 @@ export async function PATCH(
 
   if (error) {
     return NextResponse.json({ msg: "Could not update organization" }, { status: 500 });
+  }
+
+  // Notify while they can still be reached in-app — once suspended, the
+  // org's admins get locked out of everything except the /suspended page.
+  if (update.is_active === false) {
+    await notifyOrgAdmins(admin, id, {
+      type: "org_suspended",
+      title: "Your organization's account has been suspended",
+      body: "Contact support for help.",
+    });
   }
 
   return NextResponse.json({ organization: data });

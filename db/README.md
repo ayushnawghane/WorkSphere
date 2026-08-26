@@ -31,6 +31,8 @@ a `public._migrations` table, so each file only ever runs once. Re-running
 | `012_leave_requests.sql` | `leave_requests` — employee apply / admin approve-reject workflow. |
 | `013_organizations.sql` | `organizations` + `platform_admins` tables, `is_platform_admin()`/`current_org_id()` helpers, `organization_id` added (and backfilled) on every tenant table. Multi-tenant conversion. |
 | `014_org_scoped_rls.sql` | Updates every "everyone"/"any admin" RLS policy to also require `organization_id = current_org_id()`, so one organization can never see another's data. |
+| `015_notifications.sql` | `notifications` table — in-app + email notification center. Read/mark-read RLS for the owning user only; rows are always inserted by service-role Route Handlers. |
+| `016_push_subscriptions.sql` | `push_subscriptions` table — stores each device's Web Push endpoint/keys so the server can send browser push notifications. Full select/insert/update/delete RLS for the owning user. |
 
 ## Notes
 

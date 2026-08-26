@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createAdminClient, fetchAllPages } from "@/lib/supabase/admin";
+import { notify } from "@/lib/notifications";
 
 export async function GET() {
   const auth = await requirePlatformAdmin();
@@ -97,6 +98,19 @@ export async function POST(request: NextRequest) {
     await admin.from("organizations").delete().eq("id", org.id);
     return NextResponse.json({ msg: "Could not create the organization's admin login" }, { status: 500 });
   }
+
+  // Welcome notification — deliberately doesn't include the password
+  // itself; that belongs in whatever private channel you relayed it
+  // through, not sitting in an inbox indefinitely.
+  await notify(admin, {
+    organizationId: org.id,
+    userId: created.user.id,
+    email,
+    type: "org_created",
+    title: `Welcome to WorkSphere, ${orgName}`,
+    body: `Your organization is set up. Sign in with ${email} to get started.`,
+    link: "/admin",
+  });
 
   return NextResponse.json({ organization: org });
 }

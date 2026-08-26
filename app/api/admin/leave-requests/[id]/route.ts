@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { notify } from "@/lib/notifications";
 
 export async function PATCH(
   request: NextRequest,
@@ -50,6 +51,21 @@ export async function PATCH(
   if (error) {
     return NextResponse.json({ msg: "Could not update leave request" }, { status: 500 });
   }
+
+  const [{ data: leaveType }, { data: authUser }] = await Promise.all([
+    admin.from("leave_types").select("name").eq("id", data.leave_type_id).single(),
+    admin.auth.admin.getUserById(data.user_id),
+  ]);
+
+  await notify(admin, {
+    organizationId: auth.organizationId,
+    userId: data.user_id,
+    email: authUser.user?.email ?? null,
+    type: `leave_${status}`,
+    title: `Your leave request was ${status}`,
+    body: `${leaveType?.name ?? "Leave"} · ${data.start_date}${data.end_date !== data.start_date ? ` to ${data.end_date}` : ""}${review_note ? ` — ${review_note}` : ""}`,
+    link: "/leave",
+  });
 
   return NextResponse.json({ request: data });
 }

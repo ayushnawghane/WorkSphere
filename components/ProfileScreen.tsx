@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, Building2, MapPinned, LogOut, BadgeCheck, KeyRound } from "lucide-react";
+import { User, Building2, MapPinned, LogOut, BadgeCheck, KeyRound, Bell, BellOff } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -10,6 +10,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import { Field, inputClass } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { createClient } from "@/lib/supabase/client";
+import { getPushStatus, subscribeToPush, unsubscribeFromPush, type PushStatus } from "@/lib/push-client";
 import type { Branch, Profile } from "@/lib/database.types";
 
 export function ProfileScreen() {
@@ -19,6 +20,9 @@ export function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [signingOut, setSigningOut] = useState(false);
   const [passwordSheetOpen, setPasswordSheetOpen] = useState(false);
+  const [pushStatus, setPushStatus] = useState<PushStatus>("unsubscribed");
+  const [pushBusy, setPushBusy] = useState(false);
+  const { show } = useToast();
 
   useEffect(() => {
     (async () => {
@@ -32,7 +36,29 @@ export function ProfileScreen() {
       setBranch(data.branch ?? null);
       setLoading(false);
     })();
+    getPushStatus().then(setPushStatus);
   }, [router]);
+
+  const togglePush = async () => {
+    setPushBusy(true);
+    try {
+      if (pushStatus === "subscribed") {
+        await unsubscribeFromPush();
+        setPushStatus("unsubscribed");
+        show("Push notifications turned off", "success");
+      } else {
+        const granted = await subscribeToPush();
+        if (!granted) {
+          show("Enable notifications in your browser/device settings to turn this on.", "error");
+        } else {
+          setPushStatus("subscribed");
+          show("Push notifications turned on", "success");
+        }
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const signOut = async () => {
     setSigningOut(true);
@@ -80,6 +106,20 @@ export function ProfileScreen() {
           value={loading ? undefined : profile?.is_active ? "Active" : "Inactive"}
         />
       </Card>
+
+      {pushStatus !== "unsupported" && (
+        <Button variant="secondary" fullWidth loading={pushBusy} onClick={togglePush}>
+          {pushStatus === "subscribed" ? (
+            <>
+              <BellOff className="size-4" /> Turn off push notifications
+            </>
+          ) : (
+            <>
+              <Bell className="size-4" /> Turn on push notifications
+            </>
+          )}
+        </Button>
+      )}
 
       <Button variant="secondary" fullWidth onClick={() => setPasswordSheetOpen(true)}>
         <KeyRound className="size-4" /> Change password

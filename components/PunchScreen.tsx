@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { LogIn, LogOut, CheckCircle2, MapPin, Loader2, PartyPopper, CalendarOff } from "lucide-react";
 import { CameraCapture } from "@/components/CameraCapture";
+import { NotificationBell } from "@/components/NotificationBell";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
@@ -132,13 +133,16 @@ export function PunchScreen() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
       >
-        {loading ? (
-          <Skeleton className="h-8 w-48" />
-        ) : (
-          <h1 className="text-2xl font-bold text-[var(--text)]">
-            {greeting}, {firstName || "there"}
-          </h1>
-        )}
+        <div className="flex items-start justify-between">
+          {loading ? (
+            <Skeleton className="h-8 w-48" />
+          ) : (
+            <h1 className="text-2xl font-bold text-[var(--text)]">
+              {greeting}, {firstName || "there"}
+            </h1>
+          )}
+          <NotificationBell />
+        </div>
         {branch && (
           <>
             <div className="mt-1 flex items-center gap-1.5 text-sm text-[var(--text-muted)]">
