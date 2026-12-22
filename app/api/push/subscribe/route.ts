@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isValidPushEndpoint, readJsonBody } from "@/lib/validation";
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -11,12 +12,16 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ msg: "Not authenticated" }, { status: 401 });
   }
 
-  const body = await request.json();
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const endpoint = String(body.endpoint ?? "");
-  const p256dh = String(body.keys?.p256dh ?? "");
-  const auth = String(body.keys?.auth ?? "");
+  const keys = body.keys && typeof body.keys === "object" ? (body.keys as Record<string, unknown>) : null;
+  const p256dh = String(keys?.p256dh ?? "");
+  const auth = String(keys?.auth ?? "");
 
-  if (!endpoint || !p256dh || !auth) {
+  if (!endpoint || !p256dh || !auth || !isValidPushEndpoint(endpoint)) {
     return NextResponse.json({ msg: "Invalid push subscription" }, { status: 422 });
   }
 

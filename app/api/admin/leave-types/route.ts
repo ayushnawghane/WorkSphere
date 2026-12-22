@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isValidHexColor, parseNumberField, readJsonBody } from "@/lib/validation";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -24,20 +25,26 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
-  const body = await request.json();
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const name = String(body.name ?? "").trim();
   const is_paid = body.is_paid !== false;
   const annual_quota =
     body.annual_quota === "" || body.annual_quota === null || body.annual_quota === undefined
       ? null
-      : Number(body.annual_quota);
+      : parseNumberField(body.annual_quota);
   const color = body.color ? String(body.color) : "#6366f1";
 
   if (!name) {
     return NextResponse.json({ msg: "Name is required" }, { status: 422 });
   }
-  if (annual_quota !== null && (Number.isNaN(annual_quota) || annual_quota < 0)) {
+  if (annual_quota !== null && (!Number.isFinite(annual_quota) || annual_quota < 0)) {
     return NextResponse.json({ msg: "Annual quota must be a positive number" }, { status: 422 });
+  }
+  if (!isValidHexColor(color)) {
+    return NextResponse.json({ msg: "Color must be a valid hex value" }, { status: 422 });
   }
 
   const admin = createAdminClient();

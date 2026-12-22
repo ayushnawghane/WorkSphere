@@ -34,7 +34,7 @@ export async function requireAdmin(): Promise<RequireAdminResult> {
     .eq("id", user.id)
     .single();
 
-  if (!profile || profile.role !== "admin") {
+  if (!profile || profile.role !== "admin" || !profile.is_active) {
     return {
       ok: false,
       response: NextResponse.json({ msg: "Admin access required" }, { status: 403 }),

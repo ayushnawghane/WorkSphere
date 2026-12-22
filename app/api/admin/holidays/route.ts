@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { branchBelongsToOrg, isValidCalendarDate, readJsonBody } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin();
@@ -16,7 +17,11 @@ export async function GET(request: NextRequest) {
     .eq("organization_id", auth.organizationId)
     .order("date");
   if (year) {
-    query = query.gte("date", `${year}-01-01`).lte("date", `${year}-12-31`);
+    const yearNum = Number(year);
+    if (!Number.isInteger(yearNum) || yearNum < 2000 || yearNum > 2100) {
+      return NextResponse.json({ msg: "Invalid year" }, { status: 422 });
+    }
+    query = query.gte("date", `${yearNum}-01-01`).lte("date", `${yearNum}-12-31`);
   }
 
   const { data, error } = await query;
@@ -32,16 +37,22 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
-  const body = await request.json();
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const name = String(body.name ?? "").trim();
   const date = String(body.date ?? "");
-  const branch_id = body.branch_id || null;
+  const branch_id = body.branch_id ? String(body.branch_id) : null;
 
-  if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    return NextResponse.json({ msg: "Name and date are required" }, { status: 422 });
+  if (!name || !isValidCalendarDate(date)) {
+    return NextResponse.json({ msg: "Name and a valid date are required" }, { status: 422 });
   }
 
   const admin = createAdminClient();
+  if (branch_id && !(await branchBelongsToOrg(admin, auth.organizationId, branch_id))) {
+    return NextResponse.json({ msg: "Invalid branch" }, { status: 422 });
+  }
   const { data, error } = await admin
     .from("holidays")
     .insert({ organization_id: auth.organizationId, name, date, branch_id })

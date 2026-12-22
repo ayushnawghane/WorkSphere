@@ -4,8 +4,10 @@ import { useEffect, useState } from "react";
 import { Download, CalendarX } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/Toast";
 import { AttendanceDayCard } from "@/components/AttendanceDayCard";
-import { MONTH_NAMES, workedHours } from "@/lib/utils";
+import { MONTH_NAMES, formatTime, workedHours } from "@/lib/utils";
+import { csvCell } from "@/lib/validation";
 import type { DayEntry, MonthSummary } from "@/lib/attendance";
 import type { Branch } from "@/lib/database.types";
 import type { EmployeeWithEmail } from "@/components/admin/EmployeeForm";
@@ -19,9 +21,6 @@ interface EmployeeReport {
   summary: MonthSummary;
 }
 
-const now = new Date();
-const YEAR_OPTIONS = [now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1];
-
 const STATUS_LABEL: Record<DayEntry["status"], string> = {
   present: "Present",
   incomplete: "Incomplete",
@@ -32,8 +31,11 @@ const STATUS_LABEL: Record<DayEntry["status"], string> = {
 };
 
 export default function AdminReportsPage() {
-  const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(now.getMonth() + 1);
+  const { show } = useToast();
+  const [initialNow] = useState(() => new Date());
+  const yearOptions = [initialNow.getFullYear() - 1, initialNow.getFullYear(), initialNow.getFullYear() + 1];
+  const [year, setYear] = useState(initialNow.getFullYear());
+  const [month, setMonth] = useState(initialNow.getMonth() + 1);
   const [branchId, setBranchId] = useState("");
   const [employeeId, setEmployeeId] = useState("");
 
@@ -43,14 +45,15 @@ export default function AdminReportsPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([fetch("/api/admin/branches"), fetch("/api/admin/employees")]).then(
-      async ([branchRes, empRes]) => {
+    Promise.all([fetch("/api/admin/branches"), fetch("/api/admin/employees")])
+      .then(async ([branchRes, empRes]) => {
+        if (!branchRes.ok || !empRes.ok) return;
         const branchData = await branchRes.json();
         const empData = await empRes.json();
         setBranches(branchData.branches ?? []);
         setEmployeeOptions(empData.employees ?? []);
-      }
-    );
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -61,17 +64,27 @@ export default function AdminReportsPage() {
     if (employeeId) params.set("employee_id", employeeId);
 
     fetch(`/api/admin/attendance?${params}`)
-      .then((res) => res.json())
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.msg || "Could not load reports");
+        return data;
+      })
       .then((data) => {
         if (cancelled) return;
         setReports(data.employees ?? []);
+        setLoading(false);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        show(err instanceof Error ? err.message : "Could not load reports", "error");
+        setReports([]);
         setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [year, month, branchId, employeeId]);
+  }, [year, month, branchId, employeeId, show]);
 
   // Employees whose schedule has nothing to say this month (no branch, or
   // joined after month-end) — every day is "off", so there's nothing to show.
@@ -86,7 +99,7 @@ export default function AdminReportsPage() {
   );
 
   const exportCsv = () => {
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const esc = csvCell;
     const lines: string[] = [];
 
     for (const emp of visibleReports) {
@@ -105,7 +118,7 @@ export default function AdminReportsPage() {
           "",
           "",
           esc("Punch In"),
-          ...emp.days.map((d) => esc(d.attendance?.punch_in ? new Date(d.attendance.punch_in).toLocaleTimeString() : "")),
+          ...emp.days.map((d) => esc(d.attendance?.punch_in ? formatTime(d.attendance.punch_in) : "")),
         ].join(",")
       );
       lines.push(
@@ -115,7 +128,7 @@ export default function AdminReportsPage() {
           "",
           "",
           esc("Punch Out"),
-          ...emp.days.map((d) => esc(d.attendance?.punch_out ? new Date(d.attendance.punch_out).toLocaleTimeString() : "")),
+          ...emp.days.map((d) => esc(d.attendance?.punch_out ? formatTime(d.attendance.punch_out) : "")),
         ].join(",")
       );
       lines.push(
@@ -138,13 +151,13 @@ export default function AdminReportsPage() {
     }
 
     const csv = lines.join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = `attendance-${MONTH_NAMES[month - 1]}-${year}.csv`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -180,7 +193,7 @@ export default function AdminReportsPage() {
             onChange={(e) => setYear(Number(e.target.value))}
             className="w-24 rounded-xl border border-black/10 bg-[var(--bg-elevated)] px-3 py-2 text-sm font-medium text-[var(--text)] outline-none focus:border-brand-500 dark:border-white/10"
           >
-            {YEAR_OPTIONS.map((y) => (
+            {yearOptions.map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>

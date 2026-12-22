@@ -10,7 +10,8 @@
     "lint": "next lint",
     "icons": "node scripts/generate-icons.mjs",
     "migrate": "node --env-file=.env.local scripts/run-migrations.mjs",
-    "seed": "node --env-file=.env.local scripts/seed-test-employee.mjs"
+    "seed": "node --env-file=.env.local scripts/seed-test-employee.mjs",
+    "seed:demo": "node --env-file=.env.local scripts/seed-demo.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

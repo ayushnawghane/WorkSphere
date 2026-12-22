@@ -1,13 +1,30 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { LogIn, LogOut, CheckCircle2, MapPin, Loader2, PartyPopper, CalendarOff } from "lucide-react";
+import {
+  LogIn,
+  LogOut,
+  CheckCircle2,
+  MapPin,
+  Loader2,
+  PartyPopper,
+  CalendarOff,
+  History,
+  HelpCircle,
+  User,
+  Clock,
+  Camera,
+  ChevronRight,
+} from "lucide-react";
 import { CameraCapture } from "@/components/CameraCapture";
 import { NotificationBell } from "@/components/NotificationBell";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { getCurrentPosition, type Coords } from "@/lib/geo";
 import { formatTime, formatTimeOfDay, formatWorkingDays } from "@/lib/utils";
@@ -24,30 +41,40 @@ export function PunchScreen() {
   const [holidayToday, setHolidayToday] = useState<string | null>(null);
   const [leaveToday, setLeaveToday] = useState<{ leaveTypeName: string; isHalfDay: boolean } | null>(null);
 
-  const [now, setNow] = useState(new Date());
+  const [now, setNow] = useState<Date | null>(null);
   const [locating, setLocating] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [pendingCoords, setPendingCoords] = useState<Coords | null>(null);
 
   useEffect(() => {
+    setNow(new Date());
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
   const fetchToday = async () => {
-    const res = await fetch("/api/attendance/today");
-    if (res.status === 401) {
-      router.replace("/login");
-      return;
+    try {
+      const res = await fetch("/api/attendance/today");
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        show(data.msg || "Could not load today's attendance.", "error");
+        return;
+      }
+      setProfile(data.profile ?? null);
+      setBranch(data.branch ?? null);
+      setAttendance(data.attendance ?? null);
+      setHolidayToday(data.holidayToday ?? null);
+      setLeaveToday(data.leaveToday ?? null);
+    } catch {
+      show("Network error — couldn't load attendance.", "error");
+    } finally {
+      setLoading(false);
     }
-    const data = await res.json();
-    setProfile(data.profile ?? null);
-    setBranch(data.branch ?? null);
-    setAttendance(data.attendance ?? null);
-    setHolidayToday(data.holidayToday ?? null);
-    setLeaveToday(data.leaveToday ?? null);
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -58,11 +85,11 @@ export function PunchScreen() {
   const punchedInOnly = Boolean(attendance?.punch_in && !attendance?.punch_out);
   const doneForToday = Boolean(attendance?.punch_in && attendance?.punch_out);
 
-  const buttonLabel = doneForToday ? "Done for today" : punchedInOnly ? "Punch Out" : "Punch In";
+  const buttonLabel = doneForToday ? "Done today" : punchedInOnly ? "Punch Out" : "Punch In";
   const busy = locating || submitting;
 
   const elapsed = useMemo(() => {
-    if (!punchedInOnly || !attendance?.punch_in) return null;
+    if (!now || !punchedInOnly || !attendance?.punch_in) return null;
     const ms = now.getTime() - new Date(attendance.punch_in).getTime();
     if (ms <= 0) return "0h 00m 00s";
     const totalSeconds = Math.floor(ms / 1000);
@@ -81,7 +108,6 @@ export function PunchScreen() {
         setPendingCoords(coords);
         setCameraOpen(true);
       } else {
-        // "app" (default) punch type — single tap, no camera step at all.
         await submitPunch(coords);
       }
     } catch (err) {
@@ -117,138 +143,279 @@ export function PunchScreen() {
     }
   };
 
-  const greeting = (() => {
-    const h = now.getHours();
-    if (h < 12) return "Good morning";
-    if (h < 17) return "Good afternoon";
-    return "Good evening";
-  })();
-
   const firstName = profile?.full_name?.split(" ")[0] ?? "";
+  const timeString = now
+    ? now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })
+    : "--:--";
+  const [clockMain, clockPeriod] = timeString.split(" ");
+  const dateLabel = now
+    ? now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "2-digit" }).toUpperCase()
+    : "";
+
+  const statusTag = doneForToday ? "COMPLETED" : punchedInOnly ? "ON SHIFT" : "NOT PUNCHED IN";
 
   return (
-    <div className="flex flex-col gap-6 px-5 pt-6">
-      <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-      >
-        <div className="flex items-start justify-between">
-          {loading ? (
-            <Skeleton className="h-8 w-48" />
-          ) : (
-            <h1 className="text-2xl font-bold text-[var(--text)]">
-              {greeting}, {firstName || "there"}
-            </h1>
-          )}
-          <div data-tour="notification-bell">
-            <NotificationBell />
+    <div className="flex flex-col gap-5">
+      {/* Signature Split Dark Atmospheric Hero */}
+      <section className="hero-surface rounded-b-[32px] px-5 pb-6 pt-[calc(var(--safe-top)+18px)] text-white shadow-elevated">
+        {/* Top bar: translucent branch pill + circular glass icon buttons */}
+        <div className="flex items-center justify-between gap-2">
+          <div className="hero-glass-btn inline-flex min-w-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-medium">
+            <MapPin className="size-3.5 shrink-0 text-[#9AA5B4]" strokeWidth={1.9} />
+            <span className="truncate">{branch?.name ?? (loading ? "Loading…" : "No branch")}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle variant="glass-icon" />
+            <Link
+              href="/help"
+              aria-label="Help & Access"
+              className="hero-glass-btn flex size-9 items-center justify-center rounded-full"
+            >
+              <HelpCircle className="size-4" strokeWidth={1.8} />
+            </Link>
+            <div data-tour="notification-bell">
+              <NotificationBell variant="glass" />
+            </div>
           </div>
         </div>
-        {branch && (
-          <>
-            <div className="mt-1 flex items-center gap-1.5 text-sm text-[var(--text-muted)]">
-              <MapPin className="size-3.5" />
-              {branch.name}
-            </div>
-            <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-              {formatWorkingDays(branch.working_days)} · {formatTimeOfDay(branch.work_start_time)}–
-              {formatTimeOfDay(branch.work_end_time)}
-            </p>
-          </>
-        )}
-      </motion.div>
 
-      {(holidayToday || leaveToday) && (
+        {/* Editorial greeting + Oxanium geometric clock */}
         <motion.div
-          initial={{ opacity: 0, y: -8 }}
+          initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="flex items-center gap-2.5 rounded-2xl bg-violet-50 p-3 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300"
+          transition={{ duration: 0.35 }}
+          className="mt-6 flex items-end justify-between gap-3"
         >
-          {holidayToday ? <PartyPopper className="size-4 shrink-0" /> : <CalendarOff className="size-4 shrink-0" />}
-          <p className="text-xs font-medium">
-            {holidayToday
-              ? `Today is a holiday — ${holidayToday}`
-              : `You're on approved leave today — ${leaveToday?.leaveTypeName}${leaveToday?.isHalfDay ? " (half day)" : ""}`}
-          </p>
-        </motion.div>
-      )}
+          <div className="min-w-0">
+            <p className="text-xs text-[#B8B8B8]">Good to see you,</p>
+            <h1 className="font-serif truncate text-[26px] font-bold leading-tight text-white">
+              {loading ? "Welcome back" : firstName || "Team member"}
+            </h1>
+            <div className="mt-3 flex items-baseline gap-2">
+              <span className="font-display tabular-nums text-[38px] font-semibold leading-none tracking-tight text-white">
+                {clockMain}
+              </span>
+              {clockPeriod && (
+                <span className="font-display text-sm font-medium text-[#999898]">
+                  {clockPeriod}
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#999898]">
+              {dateLabel || "TODAY"} · {statusTag}
+            </p>
+          </div>
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.1, duration: 0.4 }}
-        className="text-center"
-      >
-        <p className="text-4xl font-bold tracking-tight text-brand-700 dark:text-brand-300">
-          {now.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}
-        </p>
-        <p className="mt-1 text-sm text-[var(--text-muted)]">
-          {now.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "2-digit", year: "numeric" })}
-        </p>
-      </motion.div>
-
-      <div className="flex flex-col items-center gap-4 py-2">
-        <div className="relative flex size-48 items-center justify-center">
-          {!doneForToday && (
-            <span
-              className={`absolute inset-0 rounded-full ${
-                punchedInOnly ? "bg-rose-500/15" : "bg-brand-500/15"
-              } animate-pulse-ring`}
-            />
+          {elapsed && (
+            <span className="font-display tabular-nums shrink-0 rounded-full border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-md">
+              {elapsed}
+            </span>
           )}
+        </motion.div>
+
+        {/* Compact 3-column dark tonal attribute strip (Travel shot pattern) */}
+        <div className="mt-5 grid grid-cols-3 gap-2">
+          <div className="hero-tile rounded-[14px] px-2.5 py-2">
+            <p className="text-[10px] text-[#999898]">Punch Mode</p>
+            <p className="mt-0.5 truncate text-xs font-semibold text-white">
+              {profile?.punch_type === "selfie" ? "Selfie" : "One-tap"}
+            </p>
+          </div>
+          <div className="hero-tile rounded-[14px] px-2.5 py-2">
+            <p className="text-[10px] text-[#999898]">Geofence</p>
+            <p className="mt-0.5 truncate text-xs font-semibold text-white">
+              {profile?.location_required ? `${branch?.radius_meters ?? 0}m` : "Flexible"}
+            </p>
+          </div>
+          <div className="hero-tile rounded-[14px] px-2.5 py-2">
+            <p className="text-[10px] text-[#999898]">Shift</p>
+            <p className="font-display tabular-nums mt-0.5 truncate text-xs font-semibold text-white">
+              {branch ? branch.work_start_time.slice(0, 5) : "—"}
+            </p>
+          </div>
+        </div>
+
+        {/* High-contrast full-pill primary CTA + circular glass quick actions */}
+        <div className="mt-5 flex items-center gap-2.5">
           <motion.button
             data-tour="punch-button"
-            whileTap={{ scale: 0.95 }}
+            whileTap={{ scale: doneForToday || busy ? 1 : 0.96 }}
             onClick={startPunch}
             disabled={doneForToday || busy || loading}
-            className={`relative z-10 flex size-44 flex-col items-center justify-center gap-2 rounded-full border-4 text-sm font-semibold shadow-card transition-colors disabled:cursor-not-allowed ${
+            className={`relative flex h-[52px] flex-1 items-center justify-center gap-2.5 rounded-full px-5 text-sm font-semibold tracking-tight transition-all disabled:cursor-not-allowed ${
               doneForToday
-                ? "border-emerald-400 bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10"
+                ? "bg-[#4F7286] text-white shadow-glow-success"
                 : punchedInOnly
-                  ? "border-rose-400 bg-white text-rose-600 hover:bg-rose-50 dark:bg-slate-900 dark:hover:bg-rose-500/10"
-                  : "border-brand-400 bg-white text-brand-700 hover:bg-brand-50 dark:bg-slate-900 dark:text-brand-300 dark:hover:bg-brand-500/10"
+                  ? "bg-[#8C3B46] text-white shadow-glow-danger hover:bg-[#9c4450]"
+                  : "bg-white text-[#1D1C1C] shadow-glow hover:bg-[#E2E6E7]"
             }`}
           >
             {busy ? (
-              <Loader2 className="size-9 animate-spin" />
+              <Loader2 className="size-4 animate-spin" />
             ) : doneForToday ? (
-              <CheckCircle2 className="size-9" />
+              <CheckCircle2 className="size-[18px]" strokeWidth={2} />
             ) : punchedInOnly ? (
-              <LogOut className="size-9" />
+              <LogOut className="size-[18px]" strokeWidth={2} />
             ) : (
-              <LogIn className="size-9" />
+              <LogIn className="size-[18px]" strokeWidth={2} />
             )}
             <span>{busy ? "Please wait…" : buttonLabel}</span>
           </motion.button>
-        </div>
 
-        {elapsed && (
-          <motion.p
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="font-mono text-sm text-[var(--text-muted)]"
+          <Link
+            href="/history"
+            aria-label="History"
+            className="hero-glass-btn flex size-[52px] shrink-0 items-center justify-center rounded-full"
           >
-            On the clock for {elapsed}
-          </motion.p>
-        )}
-      </div>
+            <History className="size-[19px]" strokeWidth={1.75} />
+          </Link>
+          <Link
+            href="/leave"
+            aria-label="Leave"
+            className="hero-glass-btn flex size-[52px] shrink-0 items-center justify-center rounded-full"
+          >
+            <CalendarOff className="size-[19px]" strokeWidth={1.75} />
+          </Link>
+        </div>
+      </section>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Card className="flex flex-col items-center gap-1 py-4">
-          <LogIn className="size-4 text-brand-600 dark:text-brand-300" />
-          <p className="text-lg font-semibold text-[var(--text)]">
-            {loading ? <Skeleton className="h-5 w-16" /> : formatTime(attendance?.punch_in ?? null)}
-          </p>
-          <p className="text-xs text-[var(--text-muted)]">Punch In</p>
-        </Card>
-        <Card className="flex flex-col items-center gap-1 py-4">
-          <LogOut className="size-4 text-brand-600 dark:text-brand-300" />
-          <p className="text-lg font-semibold text-[var(--text)]">
-            {loading ? <Skeleton className="h-5 w-16" /> : formatTime(attendance?.punch_out ?? null)}
-          </p>
-          <p className="text-xs text-[var(--text-muted)]">Punch Out</p>
-        </Card>
+      {/* Crisp Light Alabaster Body */}
+      <div className="flex flex-col gap-5 px-4">
+        {(holidayToday || leaveToday) && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="flex items-center gap-3 rounded-2xl bg-[var(--bg-elevated)] p-3.5 shadow-soft"
+          >
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#8A7996] text-white">
+              {holidayToday ? <PartyPopper className="size-4" /> : <CalendarOff className="size-4" />}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-[var(--text)]">
+                {holidayToday ? holidayToday : leaveToday?.leaveTypeName}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {holidayToday
+                  ? "Company holiday today"
+                  : `Approved leave${leaveToday?.isHalfDay ? " (half day)" : ""}`}
+              </p>
+            </div>
+            <Badge tone={holidayToday ? "violet" : "info"}>
+              {holidayToday ? "Holiday" : "Leave"}
+            </Badge>
+          </motion.div>
+        )}
+
+        {/* Today's Activity (flat white row cards) */}
+        <section className="flex flex-col gap-2.5" data-tour="punch-summary">
+          <div className="flex items-center justify-between px-1">
+            <h2 className="font-serif text-base font-bold text-[var(--text)]">
+              Today&apos;s Activity
+            </h2>
+            <Link
+              href="/history"
+              className="inline-flex items-center gap-0.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)]"
+            >
+              See all <ChevronRight className="size-3.5" />
+            </Link>
+          </div>
+
+          <Card className="flex items-center gap-3 p-3.5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#101010] text-white dark:bg-white dark:text-[#101010]">
+              <LogIn className="size-4" strokeWidth={1.9} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[var(--text)]">Punch In</p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {profile?.punch_type === "selfie" ? "Selfie verification" : "One-tap GPS"}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="font-display tabular-nums text-sm font-semibold text-[var(--text)]">
+                {loading ? <Skeleton className="h-4 w-16" /> : formatTime(attendance?.punch_in ?? null)}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {attendance?.punch_in ? "Recorded" : "Pending"}
+              </p>
+            </div>
+          </Card>
+
+          <Card className="flex items-center gap-3 p-3.5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#6B5A56] text-white">
+              <LogOut className="size-4" strokeWidth={1.9} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold text-[var(--text)]">Punch Out</p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {profile?.location_required ? "Geofence enforced" : "Flexible location"}
+              </p>
+            </div>
+            <div className="text-right">
+              <p className="font-display tabular-nums text-sm font-semibold text-[var(--text)]">
+                {loading ? <Skeleton className="h-4 w-16" /> : formatTime(attendance?.punch_out ?? null)}
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                {attendance?.punch_out ? "Recorded" : "Pending"}
+              </p>
+            </div>
+          </Card>
+
+          {branch && (
+            <Card className="flex items-center gap-3 p-3.5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#2F3E6E] text-white">
+                <Clock className="size-4" strokeWidth={1.9} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-[var(--text)]">Shift Schedule</p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  {formatWorkingDays(branch.working_days)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="font-display tabular-nums text-xs font-semibold text-[var(--text)]">
+                  {formatTimeOfDay(branch.work_start_time)}
+                </p>
+                <p className="font-display tabular-nums text-[11px] text-[var(--text-muted)]">
+                  to {formatTimeOfDay(branch.work_end_time)}
+                </p>
+              </div>
+            </Card>
+          )}
+        </section>
+
+        {/* Quick access strip */}
+        <div className="grid grid-cols-2 gap-2.5">
+          <Link href="/profile" className="block">
+            <Card variant="interactive" className="flex items-center gap-2.5 p-3">
+              <span className="flex size-8 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text)]">
+                <User className="size-3.5" />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[var(--text)]">My Profile</p>
+                <p className="truncate text-[10px] text-[var(--text-muted)]">
+                  {profile?.employee_code ?? "Account"}
+                </p>
+              </div>
+            </Card>
+          </Link>
+          <Link href="/help" className="block">
+            <Card variant="interactive" className="flex items-center gap-2.5 p-3">
+              <span className="flex size-8 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--text)]">
+                {profile?.punch_type === "selfie" ? (
+                  <Camera className="size-3.5" />
+                ) : (
+                  <HelpCircle className="size-3.5" />
+                )}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-[var(--text)]">Help & Access</p>
+                <p className="truncate text-[10px] text-[var(--text-muted)] capitalize">
+                  {profile?.role ?? "Guide"}
+                </p>
+              </div>
+            </Card>
+          </Link>
+        </div>
       </div>
 
       <CameraCapture

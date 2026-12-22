@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { isUuid } from "@/lib/validation";
 
 export async function DELETE(
   _request: NextRequest,
@@ -15,6 +16,9 @@ export async function DELETE(
   }
 
   const { id } = await params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ msg: "Invalid leave request ID" }, { status: 422 });
+  }
 
   // RLS (leave_requests_delete_own_pending) already restricts this to the
   // caller's own pending requests — a delete of someone else's row or an

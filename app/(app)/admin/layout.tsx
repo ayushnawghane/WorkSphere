@@ -11,11 +11,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, is_active")
     .eq("id", user.id)
     .single();
 
-  if (profile?.role !== "admin") redirect("/home");
+  if (profile?.role !== "admin" || !profile.is_active) redirect("/home");
 
   return <>{children}</>;
 }

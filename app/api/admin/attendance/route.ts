@@ -4,17 +4,25 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { buildMonthAttendance, type LeaveDayInfo } from "@/lib/attendance";
 import { todayLocalDate } from "@/lib/utils";
 import { expandDateRange } from "@/lib/leave";
+import { isUuid, parseYearMonth } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
-  const now = new Date();
+  const todayIST = todayLocalDate();
   const { searchParams } = new URL(request.url);
-  const year = Number(searchParams.get("year")) || now.getFullYear();
-  const month = Number(searchParams.get("month")) || now.getMonth() + 1;
+  const ym = parseYearMonth(searchParams.get("year"), searchParams.get("month"), todayIST);
+  if (!ym) {
+    return NextResponse.json({ msg: "Invalid year or month" }, { status: 422 });
+  }
+  const { year, month } = ym;
   const branchId = searchParams.get("branch_id");
   const employeeId = searchParams.get("employee_id");
+
+  if ((branchId && !isUuid(branchId)) || (employeeId && !isUuid(employeeId))) {
+    return NextResponse.json({ msg: "Invalid filter ID" }, { status: 422 });
+  }
 
   const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const endDay = new Date(year, month, 0).getDate();
@@ -87,8 +95,6 @@ export async function GET(request: NextRequest) {
     if (branchId && p.branch_id !== branchId) return false;
     return true;
   });
-
-  const todayIST = todayLocalDate();
 
   const employees = relevantProfiles.map((profile) => {
     const branch = profile.branch_id ? branchById.get(profile.branch_id) : null;

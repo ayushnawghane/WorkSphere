@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notifications";
+import { isUuid, readJsonBody } from "@/lib/validation";
+
+const MAX_REVIEW_NOTE_LENGTH = 1000;
 
 export async function PATCH(
   request: NextRequest,
@@ -11,9 +14,22 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
-  const body = await request.json();
+  if (!isUuid(id)) {
+    return NextResponse.json({ msg: "Invalid leave request ID" }, { status: 422 });
+  }
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const status = body.status === "approved" || body.status === "rejected" ? body.status : null;
-  const review_note = body.review_note ? String(body.review_note).trim() : null;
+  const rawNote = body.review_note ? String(body.review_note).trim() : null;
+  if (rawNote && rawNote.length > MAX_REVIEW_NOTE_LENGTH) {
+    return NextResponse.json(
+      { msg: `Review note must be ${MAX_REVIEW_NOTE_LENGTH} characters or fewer` },
+      { status: 422 }
+    );
+  }
+  const review_note = rawNote;
 
   if (!status) {
     return NextResponse.json({ msg: "Status must be 'approved' or 'rejected'" }, { status: 422 });
@@ -45,11 +61,15 @@ export async function PATCH(
     })
     .eq("id", id)
     .eq("organization_id", auth.organizationId)
+    .eq("status", "pending")
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (error) {
     return NextResponse.json({ msg: "Could not update leave request" }, { status: 500 });
+  }
+  if (!data) {
+    return NextResponse.json({ msg: "This request has already been reviewed" }, { status: 409 });
   }
 
   const [{ data: leaveType }, { data: authUser }] = await Promise.all([

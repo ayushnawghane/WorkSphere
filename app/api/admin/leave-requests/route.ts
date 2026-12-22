@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isUuid } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin();
@@ -14,6 +15,9 @@ export async function GET(request: NextRequest) {
       : null;
   const employeeId = searchParams.get("employee_id");
   const branchId = searchParams.get("branch_id");
+  if ((employeeId && !isUuid(employeeId)) || (branchId && !isUuid(branchId))) {
+    return NextResponse.json({ msg: "Invalid filter ID" }, { status: 422 });
+  }
 
   const admin = createAdminClient();
 

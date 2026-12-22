@@ -60,16 +60,25 @@ export function CameraCapture({
 
   useEffect(() => {
     if (!open) {
-      setPreviewUrl(null);
+      setPreviewUrl((prev) => {
+        if (prev) URL.revokeObjectURL(prev);
+        return null;
+      });
       setPreviewFile(null);
       setUnavailable(false);
     }
   }, [open]);
 
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const capture = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
-    if (!video || !canvas) return;
+    if (!video || !canvas || !video.videoWidth || !video.videoHeight) return;
 
     const scale = Math.min(1, MAX_DIMENSION / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = video.videoWidth * scale;
@@ -119,6 +128,7 @@ export function CameraCapture({
               <h2 className="text-base font-semibold text-[var(--text)]">{title}</h2>
               <button
                 onClick={onClose}
+                aria-label="Close"
                 className="rounded-full p-1.5 text-slate-400 hover:bg-black/5 hover:text-slate-600 dark:hover:bg-white/10"
               >
                 <X className="size-5" />

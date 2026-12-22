@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { PHOTO_BUCKET, buildMonthAttendance, type LeaveDayInfo } from "@/lib/attendance";
 import { todayLocalDate } from "@/lib/utils";
 import { expandDateRange } from "@/lib/leave";
+import { parseYearMonth } from "@/lib/validation";
 
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
@@ -14,10 +15,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ msg: "Not authenticated" }, { status: 401 });
   }
 
-  const now = new Date();
+  const todayIST = todayLocalDate();
   const { searchParams } = new URL(request.url);
-  const year = Number(searchParams.get("year")) || now.getFullYear();
-  const month = Number(searchParams.get("month")) || now.getMonth() + 1; // 1-12
+  const ym = parseYearMonth(searchParams.get("year"), searchParams.get("month"), todayIST);
+  if (!ym) {
+    return NextResponse.json({ msg: "Invalid year or month" }, { status: 422 });
+  }
+  const { year, month } = ym;
 
   const startDate = `${year}-${String(month).padStart(2, "0")}-01`;
   const endDay = new Date(year, month, 0).getDate(); // last day of that month
@@ -96,7 +100,7 @@ export async function GET(request: NextRequest) {
       .from(PHOTO_BUCKET)
       .createSignedUrls(paths, 3600);
     signed?.forEach((s) => {
-      if (s.signedUrl) urlByPath.set(s.path ?? "", s.signedUrl);
+      if (s.path && s.signedUrl) urlByPath.set(s.path, s.signedUrl);
     });
   }
 
@@ -116,7 +120,7 @@ export async function GET(request: NextRequest) {
     workingDays: branch?.working_days ?? [],
     workStartTime: branch?.work_start_time ?? null,
     joinedDate: profile.created_at.slice(0, 10),
-    todayIST: todayLocalDate(),
+    todayIST,
     rows: withPhotos,
     holidays,
     approvedLeave,

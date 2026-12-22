@@ -3,23 +3,40 @@
 @tailwind utilities;
 
 :root {
-  --bg: #f5f7fb;
+  --bg: #f3f4f6;
   --bg-elevated: #ffffff;
-  --border: rgba(16, 24, 40, 0.08);
-  --text: #0f172a;
-  --text-muted: #64748b;
+  --bg-subtle: #e2e6e7;
+  --bg-glass: rgba(232, 234, 235, 0.86);
+  --border: rgba(16, 16, 16, 0.06);
+  --border-strong: rgba(16, 16, 16, 0.14);
+  --text: #1d1c1c;
+  --text-muted: #818283;
+  --text-subtle: #999898;
+  --ring: rgba(47, 62, 110, 0.42);
+  --shimmer-from: rgba(29, 28, 28, 0.05);
+  --shimmer-via: rgba(29, 28, 28, 0.10);
+  --hero-gradient: radial-gradient(120% 90% at 88% 95%, rgba(92, 81, 80, 0.65) 0%, rgba(29, 28, 28, 0.94) 50%, #141416 100%);
+  --hero-slate: radial-gradient(120% 90% at 20% 0%, rgba(47, 62, 110, 0.50) 0%, #1d1c1c 58%, #121214 100%);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1120;
-    --bg-elevated: #131b2e;
-    --border: rgba(255, 255, 255, 0.08);
-    --text: #e2e8f0;
-    --text-muted: #94a3b8;
-  }
+:root.dark {
+  --bg: #0b0e14;
+  --bg-elevated: #141923;
+  --bg-subtle: rgba(255, 255, 255, 0.08);
+  --bg-glass: rgba(24, 30, 42, 0.84);
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --text: #f3f4f6;
+  --text-muted: #9ca3af;
+  --text-subtle: #6b7280;
+  --ring: rgba(154, 165, 180, 0.45);
+  --shimmer-from: rgba(255, 255, 255, 0.05);
+  --shimmer-via: rgba(255, 255, 255, 0.11);
+  --hero-gradient: radial-gradient(120% 90% at 85% 95%, rgba(92, 81, 80, 0.52) 0%, rgba(20, 26, 41, 0.96) 50%, #07090d 100%);
+  --hero-slate: radial-gradient(120% 90% at 20% 0%, rgba(47, 62, 110, 0.48) 0%, #101521 55%, #07090d 100%);
+  color-scheme: dark;
 }
 
 * {
@@ -32,14 +49,19 @@ body {
 }
 
 body {
-  background: var(--bg);
+  background-color: var(--bg);
   color: var(--text);
   overscroll-behavior-y: none;
   -webkit-tap-highlight-color: transparent;
 }
 
 ::selection {
-  background: rgba(55, 87, 240, 0.25);
+  background: rgba(47, 62, 110, 0.22);
+}
+
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .safe-top {
@@ -50,12 +72,90 @@ body {
   padding-bottom: var(--safe-bottom);
 }
 
-/* Scrollable regions inside a fixed-height app shell shouldn't show
-   a permanent scrollbar on desktop test builds. */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature dark atmospheric hero panels */
+.hero-surface {
+  background-color: #0d1017;
+  background-image: var(--hero-gradient);
+}
+
+.hero-surface-slate {
+  background-color: #0d1017;
+  background-image: var(--hero-slate);
+}
+
+/* Translucent dark-glass pills and circular buttons inside hero sections */
+.hero-glass-btn {
+  background-color: rgba(255, 255, 255, 0.10);
+  border: 1px solid rgba(255, 255, 255, 0.20);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #ffffff;
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+
+.hero-glass-btn:hover {
+  background-color: rgba(255, 255, 255, 0.17);
+}
+
+.hero-glass-btn:active {
+  transform: scale(0.96);
+}
+
+/* Frosted floating capsule bottom nav */
+.surface-glass {
+  background-color: var(--bg-glass);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+}
+
+/* Editorial dark floating bottom nav pill (inspired by Travel Itinerary shot) */
+.nav-pill-dark {
+  background-color: rgba(29, 28, 28, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(20px) saturate(1.3);
+  -webkit-backdrop-filter: blur(20px) saturate(1.3);
+}
+
+:root.dark .nav-pill-dark {
+  background-color: rgba(34, 38, 48, 0.92);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Compact dark tonal attribute tile inside hero sections */
+.hero-tile {
+  background-color: rgba(42, 41, 41, 0.80);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.skeleton-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    var(--shimmer-from) 0%,
+    var(--shimmer-via) 50%,
+    var(--shimmer-from) 100%
+  );
+  background-size: 200% 100%;
+}
+
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

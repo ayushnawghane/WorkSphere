@@ -19,6 +19,7 @@ export function formatRelativeTime(iso: string): string {
 export function formatTime(iso: string | null): string {
   if (!iso) return "--:--";
   return new Date(iso).toLocaleTimeString("en-US", {
+    timeZone: "Asia/Kolkata",
     hour: "2-digit",
     minute: "2-digit",
     hour12: true,
@@ -28,6 +29,7 @@ export function formatTime(iso: string | null): string {
 export function formatDate(iso: string | Date): string {
   const d = typeof iso === "string" ? new Date(iso) : iso;
   return d.toLocaleDateString("en-US", {
+    timeZone: "Asia/Kolkata",
     month: "short",
     day: "2-digit",
     year: "numeric",
@@ -36,7 +38,7 @@ export function formatDate(iso: string | Date): string {
 
 export function formatWeekday(iso: string | Date): string {
   const d = typeof iso === "string" ? new Date(iso) : iso;
-  return d.toLocaleDateString("en-US", { weekday: "short" });
+  return d.toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", weekday: "short" });
 }
 
 /**
@@ -89,7 +91,8 @@ export function istMinutesSinceMidnight(iso: string): number {
     hour12: false,
   }).formatToParts(new Date(iso));
   const get = (type: string) => Number(parts.find((p) => p.type === type)!.value);
-  return get("hour") * 60 + get("minute");
+  const hour = get("hour");
+  return (hour === 24 ? 0 : hour) * 60 + get("minute");
 }
 
 /** "09:30:00" -> 570 */

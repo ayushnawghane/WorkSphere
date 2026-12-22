@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePlatformAdmin } from "@/lib/supabase/require-platform-admin";
 import { createAdminClient, fetchAllPages } from "@/lib/supabase/admin";
 import { notify } from "@/lib/notifications";
+import { readJsonBody } from "@/lib/validation";
 
 export async function GET() {
   const auth = await requirePlatformAdmin();
@@ -42,7 +43,10 @@ export async function POST(request: NextRequest) {
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return auth.response;
 
-  const body = await request.json();
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const orgName = String(body.organization_name ?? "").trim();
   const email = String(body.email ?? "").trim().toLowerCase();
   const password = String(body.password ?? "");

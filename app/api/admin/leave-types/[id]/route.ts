@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isUuid, isValidHexColor, parseNumberField, readJsonBody } from "@/lib/validation";
 import type { LeaveType } from "@/lib/database.types";
 
 export async function PATCH(
@@ -11,7 +12,13 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
-  const body = await request.json();
+  if (!isUuid(id)) {
+    return NextResponse.json({ msg: "Invalid leave type ID" }, { status: 422 });
+  }
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
 
   const update: Partial<LeaveType> = {};
   if (body.name !== undefined) update.name = String(body.name).trim();
@@ -20,14 +27,15 @@ export async function PATCH(
   if (body.is_active !== undefined) update.is_active = Boolean(body.is_active);
   if (body.annual_quota !== undefined) {
     update.annual_quota =
-      body.annual_quota === "" || body.annual_quota === null ? null : Number(body.annual_quota);
+      body.annual_quota === "" || body.annual_quota === null ? null : parseNumberField(body.annual_quota);
   }
 
   if (
     (update.name !== undefined && !update.name) ||
+    (update.color !== undefined && !isValidHexColor(update.color)) ||
     (update.annual_quota !== undefined &&
       update.annual_quota !== null &&
-      (Number.isNaN(update.annual_quota) || update.annual_quota < 0))
+      (!Number.isFinite(update.annual_quota) || update.annual_quota < 0))
   ) {
     return NextResponse.json({ msg: "Invalid leave type fields" }, { status: 422 });
   }

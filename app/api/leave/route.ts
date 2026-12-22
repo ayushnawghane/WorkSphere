@@ -3,6 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { leaveRequestDayCount } from "@/lib/leave";
 import { notifyOrgAdmins } from "@/lib/notifications";
+import { todayLocalDate } from "@/lib/utils";
+import { isUuid, isValidCalendarDate, readJsonBody } from "@/lib/validation";
+
+const MAX_REASON_LENGTH = 1000;
 
 export async function GET() {
   const supabase = await createClient();
@@ -29,7 +33,7 @@ export async function GET() {
 
   // Informational only — days used this calendar year per leave type, from
   // approved requests. Never blocks a new application.
-  const currentYear = String(new Date().getFullYear());
+  const currentYear = todayLocalDate().slice(0, 4);
   const usedByType = new Map<string, number>();
   (requests ?? [])
     .filter((r) => r.status === "approved" && r.start_date.startsWith(currentYear))
@@ -54,17 +58,26 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ msg: "Not authenticated" }, { status: 401 });
   }
 
-  const body = await request.json();
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const leave_type_id = String(body.leave_type_id ?? "");
   const start_date = String(body.start_date ?? "");
   const end_date = String(body.end_date ?? start_date);
   const is_half_day = Boolean(body.is_half_day);
-  const reason = body.reason ? String(body.reason).trim() : null;
+  const rawReason = body.reason ? String(body.reason).trim() : null;
+  const reason = rawReason ? rawReason.slice(0, MAX_REASON_LENGTH) : null;
 
-  const validDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  if (rawReason && rawReason.length > MAX_REASON_LENGTH) {
+    return NextResponse.json(
+      { msg: `Reason must be ${MAX_REASON_LENGTH} characters or fewer` },
+      { status: 422 }
+    );
+  }
 
-  if (!leave_type_id || !validDate(start_date) || !validDate(end_date)) {
-    return NextResponse.json({ msg: "Leave type and dates are required" }, { status: 422 });
+  if (!isUuid(leave_type_id) || !isValidCalendarDate(start_date) || !isValidCalendarDate(end_date)) {
+    return NextResponse.json({ msg: "Valid leave type and dates are required" }, { status: 422 });
   }
   if (end_date < start_date) {
     return NextResponse.json({ msg: "End date can't be before start date" }, { status: 422 });
@@ -75,14 +88,40 @@ export async function POST(request: NextRequest) {
 
   const [{ data: leaveType }, { data: profile }] = await Promise.all([
     supabase.from("leave_types").select("id, name").eq("id", leave_type_id).eq("is_active", true).maybeSingle(),
-    supabase.from("profiles").select("full_name, organization_id").eq("id", user.id).single(),
+    supabase.from("profiles").select("full_name, organization_id, is_active").eq("id", user.id).single(),
   ]);
 
   if (!leaveType) {
     return NextResponse.json({ msg: "Invalid leave type" }, { status: 422 });
   }
-  if (!profile) {
-    return NextResponse.json({ msg: "Profile not found" }, { status: 404 });
+  if (!profile || !profile.is_active) {
+    return NextResponse.json({ msg: "Employee not found or inactive" }, { status: 403 });
+  }
+
+  const { data: organization } = await supabase
+    .from("organizations")
+    .select("is_active")
+    .eq("id", profile.organization_id)
+    .single();
+
+  if (!organization?.is_active) {
+    return NextResponse.json({ msg: "This account has been suspended" }, { status: 403 });
+  }
+
+  const { data: overlapping } = await supabase
+    .from("leave_requests")
+    .select("id")
+    .eq("user_id", user.id)
+    .in("status", ["pending", "approved"])
+    .lte("start_date", end_date)
+    .gte("end_date", start_date)
+    .limit(1);
+
+  if (overlapping && overlapping.length > 0) {
+    return NextResponse.json(
+      { msg: "You already have a pending or approved leave request overlapping those dates" },
+      { status: 409 }
+    );
   }
 
   const { data, error } = await supabase

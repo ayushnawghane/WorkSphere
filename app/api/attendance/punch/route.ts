@@ -4,7 +4,16 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { distanceInMeters } from "@/lib/geo";
 import { todayLocalDate } from "@/lib/utils";
 import { PHOTO_BUCKET, withSignedPhotoUrls } from "@/lib/attendance";
+import { isValidLatLng, parseNumberField } from "@/lib/validation";
 import type { Json } from "@/lib/database.types";
+
+const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = new Map<string, string>([
+  ["image/jpeg", "jpg"],
+  ["image/jpg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+]);
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -29,14 +38,33 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const formData = await request.formData();
-  const lat = Number(formData.get("lat"));
-  const lng = Number(formData.get("lng"));
+  const { data: organization } = await supabase
+    .from("organizations")
+    .select("is_active")
+    .eq("id", profile.organization_id)
+    .single();
+
+  if (!organization?.is_active) {
+    return NextResponse.json(
+      { msg: "This account has been suspended" },
+      { status: 403 }
+    );
+  }
+
+  let formData: FormData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return NextResponse.json({ msg: "Invalid request payload" }, { status: 400 });
+  }
+
+  const lat = parseNumberField(formData.get("lat"));
+  const lng = parseNumberField(formData.get("lng"));
   const photo = formData.get("photo");
 
-  if (Number.isNaN(lat) || Number.isNaN(lng)) {
+  if (!isValidLatLng(lat, lng)) {
     return NextResponse.json(
-      { msg: "Location is required to punch in/out" },
+      { msg: "A valid location is required to punch in/out" },
       { status: 422 }
     );
   }
@@ -95,11 +123,24 @@ export async function POST(request: NextRequest) {
 
   let photoPath: string | null = null;
   if (photo instanceof File && photo.size > 0) {
-    photoPath = `${user.id}/${attendance_date}-${direction}.jpg`;
+    const ext = ALLOWED_PHOTO_TYPES.get(photo.type);
+    if (!ext) {
+      return NextResponse.json(
+        { msg: "Selfie must be a JPEG, PNG, or WebP image" },
+        { status: 422 }
+      );
+    }
+    if (photo.size > MAX_PHOTO_BYTES) {
+      return NextResponse.json(
+        { msg: "Selfie image must be smaller than 5 MB" },
+        { status: 422 }
+      );
+    }
+    photoPath = `${user.id}/${attendance_date}-${direction}.${ext}`;
     const { error: uploadError } = await admin.storage
       .from(PHOTO_BUCKET)
       .upload(photoPath, photo, {
-        contentType: photo.type || "image/jpeg",
+        contentType: photo.type,
         upsert: true,
       });
     if (uploadError) {
@@ -139,10 +180,17 @@ export async function POST(request: NextRequest) {
             log_data,
           })
           .eq("id", existing!.id)
+          .is("punch_out", null)
           .select("*")
           .single();
 
   if (saveError || !saved) {
+    if (saveError?.code === "23505" || saveError?.code === "PGRST116") {
+      return NextResponse.json(
+        { msg: "Attendance was already updated — please refresh" },
+        { status: 409 }
+      );
+    }
     return NextResponse.json({ msg: "Could not save attendance" }, { status: 500 });
   }
 

@@ -26,7 +26,7 @@ export async function GET() {
 
   const today = todayLocalDate();
 
-  const [{ data: branch }, { data: attendance }, { data: holidaysToday }, { data: leaveToday }] =
+  const [{ data: branch }, { data: attendance }, { data: holidaysToday }, { data: leaveToday }, { data: isPlatformAdmin }] =
     await Promise.all([
       profile.branch_id
         ? supabase.from("branches").select("*").eq("id", profile.branch_id).maybeSingle()
@@ -49,15 +49,17 @@ export async function GET() {
         .eq("status", "approved")
         .lte("start_date", today)
         .gte("end_date", today)
-        .maybeSingle(),
+        .limit(1),
+      supabase.rpc("is_platform_admin"),
     ]);
 
+  const leaveRow = leaveToday?.[0] ?? null;
   let leaveTypeName: string | null = null;
-  if (leaveToday) {
+  if (leaveRow) {
     const { data: leaveType } = await supabase
       .from("leave_types")
       .select("name")
-      .eq("id", leaveToday.leave_type_id)
+      .eq("id", leaveRow.leave_type_id)
       .maybeSingle();
     leaveTypeName = leaveType?.name ?? "Leave";
   }
@@ -67,6 +69,7 @@ export async function GET() {
     branch: branch ?? null,
     attendance: attendance ? await withSignedPhotoUrls(supabase, attendance) : null,
     holidayToday: holidaysToday?.[0]?.name ?? null,
-    leaveToday: leaveToday ? { leaveTypeName, isHalfDay: leaveToday.is_half_day } : null,
+    leaveToday: leaveRow ? { leaveTypeName, isHalfDay: leaveRow.is_half_day } : null,
+    isPlatformAdmin: Boolean(isPlatformAdmin),
   });
 }

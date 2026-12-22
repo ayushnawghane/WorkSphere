@@ -3,8 +3,9 @@ import { cn } from "@/lib/utils";
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
+      aria-hidden="true"
       className={cn(
-        "animate-pulse rounded-lg bg-black/[0.06] dark:bg-white/[0.08]",
+        "skeleton-shimmer animate-shimmer rounded-xl",
         className
       )}
     />

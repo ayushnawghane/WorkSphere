@@ -8,18 +8,37 @@ import type { TourStep } from "@/lib/tour-steps";
 
 interface TourOverlayProps {
   steps: TourStep[];
+  tourLabel?: string;
   activeIndex: number;
   onIndexChange: (index: number) => void;
   onFinish: () => void;
 }
 
-export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: TourOverlayProps) {
+const TARGET_LOOKUP_TIMEOUT_MS = 1800;
+
+export function TourOverlay({
+  steps,
+  tourLabel,
+  activeIndex,
+  onIndexChange,
+  onFinish,
+}: TourOverlayProps) {
   const router = useRouter();
   const pathname = usePathname();
   const step = steps[activeIndex];
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [targetTimedOut, setTargetTimedOut] = useState(false);
 
   useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onFinish();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onFinish]);
+
+  useEffect(() => {
+    setTargetTimedOut(false);
     if (pathname !== step.path) {
       router.push(step.path);
       setRect(null);
@@ -43,6 +62,15 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
     };
     measure();
 
+    // Prevent hanging forever if a conditional target element (e.g. an empty
+    // state card) never mounts on the destination page.
+    const timeout = window.setTimeout(() => {
+      if (!cancelled) {
+        cancelAnimationFrame(raf);
+        setTargetTimedOut(true);
+      }
+    }, TARGET_LOOKUP_TIMEOUT_MS);
+
     const onViewportChange = () => {
       const el = document.querySelector(`[data-tour="${step.target}"]`);
       if (el) setRect(el.getBoundingClientRect());
@@ -53,6 +81,7 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      window.clearTimeout(timeout);
       window.removeEventListener("resize", onViewportChange);
       window.removeEventListener("scroll", onViewportChange, true);
     };
@@ -79,8 +108,8 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
     onIndexChange(targetIndex >= 0 ? targetIndex : steps.length - 1);
   };
 
-  const showingTarget = Boolean(step.target) && pathname === step.path;
-  const ready = pathname === step.path && (!step.target || rect !== null);
+  const showingTarget = Boolean(step.target) && pathname === step.path && rect !== null;
+  const ready = pathname === step.path && (!step.target || rect !== null || targetTimedOut);
 
   return (
     <div className="fixed inset-0 z-[70]">
@@ -109,6 +138,9 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
         {ready && (
           <motion.div
             key={step.id}
+            role="dialog"
+            aria-modal="true"
+            aria-label={step.title}
             initial={{ y: 24, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 12, opacity: 0 }}
@@ -117,12 +149,13 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
           >
             <div className="mb-1 flex items-start justify-between gap-3">
               <p className="text-xs font-semibold uppercase tracking-wide text-brand-600 dark:text-brand-300">
-                Step {activeIndex + 1} of {steps.length}
+                {tourLabel ? `${tourLabel} · ` : ""}Step {activeIndex + 1} of {steps.length}
               </p>
               <button
+                type="button"
                 onClick={onFinish}
                 className="rounded-full p-1 text-slate-400 hover:bg-black/5 hover:text-slate-600 dark:hover:bg-white/10"
-                aria-label="Skip tour"
+                aria-label="Close tour"
               >
                 <X className="size-4" />
               </button>
@@ -135,12 +168,14 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
               {step.type === "choice" ? (
                 <div className="flex w-full gap-2.5">
                   <button
+                    type="button"
                     onClick={() => choose(step.skipToId)}
                     className="flex-1 rounded-2xl border border-black/10 px-4 py-2.5 text-sm font-semibold text-[var(--text)] hover:bg-black/5 dark:border-white/10 dark:hover:bg-white/10"
                   >
                     {step.noLabel}
                   </button>
                   <button
+                    type="button"
                     onClick={goNext}
                     className="flex-1 rounded-2xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
                   >
@@ -150,6 +185,7 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
               ) : (
                 <>
                   <button
+                    type="button"
                     onClick={goBack}
                     disabled={activeIndex === 0}
                     className="text-sm font-medium text-[var(--text-muted)] disabled:opacity-0"
@@ -157,12 +193,14 @@ export function TourOverlay({ steps, activeIndex, onIndexChange, onFinish }: Tou
                     Back
                   </button>
                   <button
+                    type="button"
                     onClick={onFinish}
                     className="text-sm font-medium text-[var(--text-muted)]"
                   >
-                    Skip tour
+                    {tourLabel ? "Close" : "Skip tour"}
                   </button>
                   <button
+                    type="button"
                     onClick={goNext}
                     className="rounded-2xl bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
                   >

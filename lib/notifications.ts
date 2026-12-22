@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { sendEmail } from "@/lib/email";
 import { sendPushToUser } from "@/lib/push";
+import { escapeHtml, isSafeInternalPath } from "@/lib/validation";
 
 function siteUrl() {
   if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
@@ -31,23 +32,28 @@ export async function notify(
     email: string | null;
   }
 ) {
+  const safeLink = isSafeInternalPath(link) ? link : undefined;
+
   await admin.from("notifications").insert({
     organization_id: organizationId,
     user_id: userId,
     type,
     title,
     body: body ?? null,
-    link: link ?? null,
+    link: safeLink ?? null,
   });
 
-  await sendPushToUser(admin, userId, { title, body, link });
+  await sendPushToUser(admin, userId, { title, body, link: safeLink });
 
   if (email) {
-    const url = link ? `${siteUrl()}${link}` : siteUrl();
+    const base = siteUrl().replace(/\/$/, "");
+    const url = safeLink ? `${base}${safeLink}` : base;
+    const safeText = escapeHtml(body ?? title);
+    const safeUrl = escapeHtml(url);
     await sendEmail({
       to: email,
       subject: title,
-      html: `<p>${body ?? title}</p><p><a href="${url}">Open in WorkSphere</a></p>`,
+      html: `<p>${safeText}</p><p><a href="${safeUrl}">Open in WorkSphere</a></p>`,
     });
   }
 }

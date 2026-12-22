@@ -1,4 +1,5 @@
 import { ShieldOff } from "lucide-react";
+import { SignOutButton } from "@/components/SignOutButton";
 
 export default function SuspendedPage() {
   return (
@@ -9,6 +10,9 @@ export default function SuspendedPage() {
         Your organization&apos;s account has been suspended. Contact your administrator or
         support for help.
       </p>
+      <div className="mt-3 w-full max-w-[200px]">
+        <SignOutButton fullWidth />
+      </div>
     </div>
   );
 }

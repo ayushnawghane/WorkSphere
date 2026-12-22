@@ -21,14 +21,24 @@ self.addEventListener("push", (event) => {
   );
 });
 
+function safeNotificationLink(raw) {
+  if (typeof raw !== "string") return "/notifications";
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) {
+    return "/notifications";
+  }
+  return raw;
+}
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const link = event.notification.data?.link || "/notifications";
+  const link = safeNotificationLink(event.notification.data?.link);
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
-        if (client.url.includes(link) && "focus" in client) return client.focus();
+        if (client.url.startsWith(self.location.origin) && client.url.includes(link) && "focus" in client) {
+          return client.focus();
+        }
       }
       if (self.clients.openWindow) return self.clients.openWindow(link);
     })

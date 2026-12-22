@@ -29,8 +29,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   return (
     <TourProvider>
-      <div className="mx-auto flex min-h-screen max-w-md flex-col">
-        <main className="safe-top flex-1 pb-24">{children}</main>
+      <div className="mx-auto flex min-h-screen max-w-md flex-col sm:border-x sm:border-[var(--border)]">
+        <main className="flex-1 pb-28">{children}</main>
         <BottomNav />
       </div>
     </TourProvider>

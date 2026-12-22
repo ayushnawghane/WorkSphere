@@ -28,15 +28,15 @@ export function ForgotPasswordForm() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-brand-900 via-brand-700 to-brand-500 p-6">
-      <div className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-white/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 -right-16 size-80 rounded-full bg-accent-500/20 blur-3xl" />
+    <div className="hero-surface relative flex min-h-screen items-center justify-center overflow-hidden p-6">
+      <div className="pointer-events-none absolute -left-24 -top-24 size-72 rounded-full bg-[#2F3E6E]/35 blur-3xl" />
+      <div className="pointer-events-none absolute -bottom-32 -right-16 size-80 rounded-full bg-[#6B5A56]/30 blur-3xl" />
 
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, ease: "easeOut" }}
-        className="relative w-full max-w-sm rounded-3xl border border-white/15 bg-white/95 p-8 shadow-2xl backdrop-blur-xl dark:bg-slate-900/90"
+        transition={{ duration: 0.45, ease: "easeOut" }}
+        className="relative w-full max-w-sm rounded-[28px] border border-white/15 bg-white/[0.97] p-8 shadow-elevated backdrop-blur-xl dark:bg-[#141923]/95"
       >
         {sent ? (
           <div className="flex flex-col items-center text-center">
@@ -75,6 +75,7 @@ export function ForgotPasswordForm() {
                   placeholder="Work email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  required
                   className="w-full bg-transparent px-3 py-3 text-sm text-slate-900 outline-none placeholder:text-slate-400 dark:text-white"
                 />
               </div>

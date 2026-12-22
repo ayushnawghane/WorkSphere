@@ -8,16 +8,19 @@ import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Sheet } from "@/components/ui/Sheet";
 import { Button } from "@/components/ui/Button";
+import { Badge, type BadgeTone } from "@/components/ui/Badge";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { Field, inputClass } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate } from "@/lib/utils";
 import { leaveRequestDayCount } from "@/lib/leave";
 import type { LeaveRequest, LeaveType } from "@/lib/database.types";
 
-const STATUS_BADGE: Record<LeaveRequest["status"], string> = {
-  pending: "bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400",
-  approved: "bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400",
-  rejected: "bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400",
+const STATUS_TONE: Record<LeaveRequest["status"], BadgeTone> = {
+  pending: "warning",
+  approved: "success",
+  rejected: "danger",
 };
 
 export function LeaveScreen() {
@@ -35,16 +38,25 @@ export function LeaveScreen() {
   const leaveTypeById = new Map(leaveTypes.map((lt) => [lt.id, lt]));
 
   const fetchAll = async () => {
-    const res = await fetch("/api/leave");
-    if (res.status === 401) {
-      router.replace("/login");
-      return;
+    try {
+      const res = await fetch("/api/leave");
+      if (res.status === 401) {
+        router.replace("/login");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        show(data.msg || "Could not load leave requests.", "error");
+        return;
+      }
+      setLeaveTypes(data.leaveTypes ?? []);
+      setRequests(data.requests ?? []);
+      setUsedByType(data.usedByType ?? {});
+    } catch {
+      show("Network error — couldn't load leave requests.", "error");
+    } finally {
+      setLoading(false);
     }
-    const data = await res.json();
-    setLeaveTypes(data.leaveTypes ?? []);
-    setRequests(data.requests ?? []);
-    setUsedByType(data.usedByType ?? {});
-    setLoading(false);
   };
 
   useEffect(() => {
@@ -92,21 +104,25 @@ export function LeaveScreen() {
 
   return (
     <div className="flex flex-col gap-5 px-5 pt-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold text-[var(--text)]">Leave</h1>
-        <button
-          data-tour="leave-apply-button"
-          onClick={() => setSheetOpen(true)}
-          className="flex items-center gap-1.5 rounded-full bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
-        >
-          <Plus className="size-3.5" /> Apply
-        </button>
-      </div>
+      <PageHeader
+        title="Leave"
+        subtitle="Apply for time off and track approvals"
+        action={
+          <Button
+            size="sm"
+            data-tour="leave-apply-button"
+            onClick={() => setSheetOpen(true)}
+            className="rounded-full"
+          >
+            <Plus className="size-3.5" /> Apply
+          </Button>
+        }
+      />
 
       {loading ? (
         <Skeleton className="h-20 w-full rounded-2xl" />
       ) : leaveTypes.length > 0 ? (
-        <Card className="flex flex-wrap gap-x-5 gap-y-2 p-4">
+        <Card data-tour="leave-quota" className="flex flex-wrap gap-x-5 gap-y-2 p-4">
           {leaveTypes.map((lt) => (
             <div key={lt.id} className="flex items-center gap-1.5 text-xs">
               <span className="size-2.5 rounded-full" style={{ backgroundColor: lt.color }} />
@@ -124,10 +140,11 @@ export function LeaveScreen() {
         {loading ? (
           Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-20 w-full rounded-2xl" />)
         ) : requests.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16 text-center">
-            <CalendarOff className="size-10 text-slate-300 dark:text-slate-600" />
-            <p className="text-sm text-[var(--text-muted)]">No leave requests yet.</p>
-          </div>
+          <EmptyState
+            icon={CalendarOff}
+            title="No leave requests yet"
+            description="Apply for full-day or half-day leave whenever you need time off."
+          />
         ) : (
           requests.map((req) => (
             <motion.div key={req.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
@@ -136,9 +153,9 @@ export function LeaveScreen() {
                   <p className="text-sm font-semibold text-[var(--text)]">
                     {leaveTypeById.get(req.leave_type_id)?.name ?? "Leave"}
                   </p>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize ${STATUS_BADGE[req.status]}`}>
+                  <Badge tone={STATUS_TONE[req.status]} className="capitalize">
                     {req.status}
-                  </span>
+                  </Badge>
                 </div>
                 <p className="text-xs text-[var(--text-muted)]">
                   {req.start_date === req.end_date
@@ -195,7 +212,21 @@ function LeaveRequestForm({
   const [isHalfDay, setIsHalfDay] = useState(false);
   const [reason, setReason] = useState("");
 
+  useEffect(() => {
+    if (!leaveTypeId && leaveTypes.length > 0) {
+      setLeaveTypeId(leaveTypes[0].id);
+    }
+  }, [leaveTypeId, leaveTypes]);
+
   const singleDay = startDate !== "" && startDate === endDate;
+
+  if (leaveTypes.length === 0) {
+    return (
+      <p className="py-4 text-center text-sm text-[var(--text-muted)]">
+        No leave types have been configured yet. Please contact your administrator.
+      </p>
+    );
+  }
 
   return (
     <form
@@ -248,7 +279,11 @@ function LeaveRequestForm({
             type="date"
             value={endDate}
             min={startDate}
-            onChange={(e) => setEndDate(e.target.value)}
+            onChange={(e) => {
+              const nextEnd = e.target.value;
+              setEndDate(nextEnd);
+              if (nextEnd !== startDate) setIsHalfDay(false);
+            }}
             required
           />
         </Field>

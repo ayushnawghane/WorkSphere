@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { branchBelongsToOrg, isUuid, readJsonBody } from "@/lib/validation";
 import type { Profile } from "@/lib/database.types";
 
 export async function PATCH(
@@ -11,7 +12,13 @@ export async function PATCH(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
-  const body = await request.json();
+  if (!isUuid(id)) {
+    return NextResponse.json({ msg: "Invalid employee ID" }, { status: 422 });
+  }
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const isSelf = id === auth.userId;
 
   if (isSelf && body.role === "employee") {
@@ -27,19 +34,37 @@ export async function PATCH(
     );
   }
 
+  const admin = createAdminClient();
+
   const update: Partial<Profile> = {};
-  if (body.full_name !== undefined) update.full_name = String(body.full_name).trim();
-  if (body.employee_code !== undefined) update.employee_code = String(body.employee_code).trim();
+  if (body.full_name !== undefined) {
+    const fullName = String(body.full_name).trim();
+    if (!fullName) {
+      return NextResponse.json({ msg: "Full name can't be empty" }, { status: 422 });
+    }
+    update.full_name = fullName;
+  }
+  if (body.employee_code !== undefined) {
+    const code = String(body.employee_code).trim();
+    if (!code) {
+      return NextResponse.json({ msg: "Employee code can't be empty" }, { status: 422 });
+    }
+    update.employee_code = code;
+  }
   if (body.phone !== undefined) update.phone = body.phone ? String(body.phone).trim() : null;
-  if (body.branch_id !== undefined) update.branch_id = body.branch_id || null;
+  if (body.branch_id !== undefined) {
+    const branchId = body.branch_id ? String(body.branch_id) : null;
+    if (branchId && !(await branchBelongsToOrg(admin, auth.organizationId, branchId))) {
+      return NextResponse.json({ msg: "Invalid branch" }, { status: 422 });
+    }
+    update.branch_id = branchId;
+  }
   if (body.role !== undefined) update.role = body.role === "admin" ? "admin" : "employee";
   if (body.punch_type !== undefined) {
     update.punch_type = body.punch_type === "selfie" ? "selfie" : "app";
   }
   if (body.location_required !== undefined) update.location_required = Boolean(body.location_required);
   if (body.is_active !== undefined) update.is_active = Boolean(body.is_active);
-
-  const admin = createAdminClient();
   const { data, error } = await admin
     .from("profiles")
     .update(update)
@@ -74,6 +99,9 @@ export async function DELETE(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
+  if (!isUuid(id)) {
+    return NextResponse.json({ msg: "Invalid employee ID" }, { status: 422 });
+  }
   if (id === auth.userId) {
     return NextResponse.json(
       { msg: "You can't deactivate your own account" },

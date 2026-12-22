@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isUuid, readJsonBody } from "@/lib/validation";
 
 export async function POST(
   request: NextRequest,
@@ -10,7 +11,13 @@ export async function POST(
   if (!auth.ok) return auth.response;
 
   const { id } = await params;
-  const body = await request.json();
+  if (!isUuid(id)) {
+    return NextResponse.json({ msg: "Invalid employee ID" }, { status: 422 });
+  }
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const password = String(body.password ?? "");
 
   if (password.length < 6) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient, fetchAllPages } from "@/lib/supabase/admin";
+import { branchBelongsToOrg, readJsonBody } from "@/lib/validation";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -56,13 +57,16 @@ export async function POST(request: NextRequest) {
   const auth = await requireAdmin();
   if (!auth.ok) return auth.response;
 
-  const body = await request.json();
+  const body = await readJsonBody(request);
+  if (!body) {
+    return NextResponse.json({ msg: "Invalid JSON body" }, { status: 400 });
+  }
   const email = String(body.email ?? "").trim().toLowerCase();
   const password = String(body.password ?? "");
   const full_name = String(body.full_name ?? "").trim();
   const employee_code = String(body.employee_code ?? "").trim();
   const phone = body.phone ? String(body.phone).trim() : null;
-  const branch_id = body.branch_id || null;
+  const branch_id = body.branch_id ? String(body.branch_id) : null;
   const role = body.role === "admin" ? "admin" : "employee";
   const punch_type = body.punch_type === "selfie" ? "selfie" : "app";
   const location_required = body.location_required !== false;
@@ -78,6 +82,10 @@ export async function POST(request: NextRequest) {
   }
 
   const admin = createAdminClient();
+
+  if (branch_id && !(await branchBelongsToOrg(admin, auth.organizationId, branch_id))) {
+    return NextResponse.json({ msg: "Invalid branch" }, { status: 422 });
+  }
 
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,

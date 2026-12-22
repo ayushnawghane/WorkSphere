@@ -26,9 +26,10 @@ export async function withSignedPhotoUrls(
     .from(PHOTO_BUCKET)
     .createSignedUrls(paths, SIGNED_URL_TTL_SECONDS);
 
-  const urlByPath = new Map(
-    (data ?? []).map((d) => [d.path, d.signedUrl] as const)
-  );
+  const urlByPath = new Map<string, string>();
+  (data ?? []).forEach((d) => {
+    if (d.path && d.signedUrl) urlByPath.set(d.path, d.signedUrl);
+  });
 
   return {
     ...row,
