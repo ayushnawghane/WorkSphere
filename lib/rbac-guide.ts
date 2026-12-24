@@ -508,7 +508,7 @@ export function getGlobalRestrictions(ctx: UserAccessContext): string[] {
     );
   }
   if (ctx.punchType === "selfie") {
-    items.push("Your account is set to Selfie punch mode (camera capture prompt on every punch).");
+    items.push("Your account is set to Selfie punch mode, so you can't punch in or out without taking a photo.");
   }
   if (!ctx.isActive) {
     items.push("Your account is currently marked inactive, so punching and submitting new leave requests are blocked.");

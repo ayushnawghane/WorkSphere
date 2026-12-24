@@ -131,6 +131,11 @@ export async function POST(request: NextRequest) {
     if (uploadError) {
       return NextResponse.json({ msg: "Failed to upload photo" }, { status: 500 });
     }
+  } else if (profile.punch_type === "selfie") {
+    return NextResponse.json(
+      { msg: `A selfie is required to punch ${direction}` },
+      { status: 422 }
+    );
   }
 
   const existingLog: Json[] = Array.isArray(existing?.log_data)

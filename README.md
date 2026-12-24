@@ -83,8 +83,9 @@ HTTP in dev.
 All the validation lives server-side in `app/api/attendance/punch/route.ts`,
 never trusting the client:
 
-1. Client gets the browser's geolocation, optionally captures a selfie, and
-   `POST`s `{ lat, lng, photo? }`.
+1. Client gets the browser's geolocation, captures a selfie if the
+   employee's punch type is `selfie`, and `POST`s `{ lat, lng, photo? }`.
+   A selfie employee's punch without a photo is rejected.
 2. The route handler looks up the employee's assigned branch, computes the
    distance (`lib/geo.ts`, Haversine) and rejects the punch if it's outside
    the branch's `radius_meters` (when `location_required` is on).

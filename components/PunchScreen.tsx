@@ -141,6 +141,8 @@ export function PunchScreen() {
 
       if (!res.ok) {
         show(data.msg || "Something went wrong.", "error");
+        // The screen may be out of date, for example if selfies were just switched on.
+        fetchToday();
       } else {
         show(data.msg, "success");
         setAttendance(data.attendance);
@@ -428,7 +430,7 @@ export function PunchScreen() {
         open={cameraOpen}
         title={punchedInOnly ? "Punch out selfie" : "Punch in selfie"}
         onCapture={(file) => pendingCoords && submitPunch(pendingCoords, file)}
-        onSkip={() => pendingCoords && submitPunch(pendingCoords)}
+        submitting={submitting}
         onClose={() => {
           setCameraOpen(false);
           setPendingCoords(null);

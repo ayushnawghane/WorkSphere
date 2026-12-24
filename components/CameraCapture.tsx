@@ -12,8 +12,6 @@ interface CameraCaptureProps {
   /** "user" is the selfie camera, "environment" the one on the back. */
   facing?: "user" | "environment";
   onCapture: (file: File) => void;
-  /** Leave out when a photo is required. */
-  onSkip?: () => void;
   /** Shows the photo being sent. */
   submitting?: boolean;
   onClose: () => void;
@@ -31,7 +29,6 @@ export function CameraCapture({
   title,
   facing = "user",
   onCapture,
-  onSkip,
   submitting = false,
   onClose,
 }: CameraCaptureProps) {
@@ -155,9 +152,8 @@ export function CameraCapture({
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-black/10 py-10 text-center dark:border-white/10">
                 <Camera className="size-8 text-slate-300" />
                 <p className="px-6 text-sm text-slate-500 dark:text-slate-400">
-                  {onSkip
-                    ? "Camera isn't available. You can still punch in with just your location."
-                    : "Camera isn't available. Allow this site to use the camera in your browser settings, then try again."}
+                  Camera isn&apos;t available. Allow this site to use the camera in your browser settings, then try
+                  again. If it still doesn&apos;t open, contact HR.
                 </p>
               </div>
             ) : previewUrl ? (
@@ -180,8 +176,8 @@ export function CameraCapture({
 
             <div className="mt-4 flex gap-2">
               {unavailable ? (
-                <Button fullWidth onClick={onSkip ?? onClose}>
-                  {onSkip ? "Continue without photo" : "Close"}
+                <Button fullWidth onClick={onClose}>
+                  Close
                 </Button>
               ) : previewUrl && previewFile ? (
                 <>
@@ -193,16 +189,9 @@ export function CameraCapture({
                   </Button>
                 </>
               ) : (
-                <>
-                  {onSkip && (
-                    <Button variant="ghost" onClick={onSkip}>
-                      Skip
-                    </Button>
-                  )}
-                  <Button fullWidth onClick={capture}>
-                    <Camera className="size-4" /> Capture
-                  </Button>
-                </>
+                <Button fullWidth onClick={capture}>
+                  <Camera className="size-4" /> Capture
+                </Button>
               )}
             </div>
           </motion.div>
