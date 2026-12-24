@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { getTourStepsForId, type FeatureTourId, type TourStep } from "@/lib/tour-steps";
+import { getTourStepsForId, type FeatureTourId, type TourAudience, type TourStep } from "@/lib/tour-steps";
 import type { UserAccessContext } from "@/lib/rbac-guide";
 import { TourOverlay } from "@/components/tour/TourOverlay";
 
@@ -9,6 +9,11 @@ interface TourContextValue {
   startTour: (tourId?: FeatureTourId) => void;
   access: UserAccessContext | null;
   accessLoading: boolean;
+}
+
+function tourAudience(access: UserAccessContext | null): TourAudience | null {
+  if (!access) return null;
+  return access.role === "employee" && access.isManager ? "manager" : access.role;
 }
 
 const TourContext = createContext<TourContextValue | null>(null);
@@ -35,6 +40,8 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
         if (!profile) return;
         setAccess({
           role: profile.role,
+          isManager: Boolean(data?.isManager),
+          logsVisits: Boolean(profile.field_visits_enabled),
           isPlatformAdmin: Boolean(data?.isPlatformAdmin),
           locationRequired: Boolean(profile.location_required),
           punchType: profile.punch_type === "selfie" ? "selfie" : "app",
@@ -58,17 +65,17 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
 
   const activeTour = useMemo<{ label: string; steps: TourStep[]; isFull: boolean } | null>(() => {
     if (!activeTourId) return null;
-    return getTourStepsForId(activeTourId, access?.role ?? null);
-  }, [activeTourId, access?.role]);
+    return getTourStepsForId(activeTourId, tourAudience(access));
+  }, [activeTourId, access]);
 
   const startTour = useCallback(
     (tourId: FeatureTourId = "full") => {
-      const resolved = getTourStepsForId(tourId, access?.role ?? null);
+      const resolved = getTourStepsForId(tourId, tourAudience(access));
       if (resolved.steps.length === 0) return;
       setActiveTourId(tourId);
       setActiveIndex(0);
     },
-    [access?.role]
+    [access]
   );
 
   const finish = useCallback(() => {

@@ -4,22 +4,35 @@ import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Camera, X, RotateCcw, Check } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/utils";
 
 interface CameraCaptureProps {
   open: boolean;
   title: string;
+  /** "user" is the selfie camera, "environment" the one on the back. */
+  facing?: "user" | "environment";
   onCapture: (file: File) => void;
-  onSkip: () => void;
+  /** Leave out when a photo is required. */
+  onSkip?: () => void;
+  /** Shows the photo being sent. */
+  submitting?: boolean;
   onClose: () => void;
 }
 
-const MAX_DIMENSION = 480;
+// A selfie only has to show a face. A site photo should be readable.
+const MAX_DIMENSION = { user: 480, environment: 1280 };
+const VIDEO_SIZE = {
+  user: { width: { ideal: 640 }, height: { ideal: 480 } },
+  environment: { width: { ideal: 1280 }, height: { ideal: 960 } },
+};
 
 export function CameraCapture({
   open,
   title,
+  facing = "user",
   onCapture,
   onSkip,
+  submitting = false,
   onClose,
 }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -38,7 +51,7 @@ export function CameraCapture({
     (async () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          video: { facingMode: facing, ...VIDEO_SIZE[facing] },
         });
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
@@ -56,7 +69,7 @@ export function CameraCapture({
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [open]);
+  }, [open, facing]);
 
   useEffect(() => {
     if (!open) {
@@ -75,12 +88,15 @@ export function CameraCapture({
     };
   }, [previewUrl]);
 
+  // Only a selfie is mirrored, so that it moves the way people expect.
+  const mirror = facing === "user" && "scale-x-[-1]";
+
   const capture = () => {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || !video.videoWidth || !video.videoHeight) return;
 
-    const scale = Math.min(1, MAX_DIMENSION / Math.max(video.videoWidth, video.videoHeight));
+    const scale = Math.min(1, MAX_DIMENSION[facing] / Math.max(video.videoWidth, video.videoHeight));
     canvas.width = video.videoWidth * scale;
     canvas.height = video.videoHeight * scale;
 
@@ -139,13 +155,15 @@ export function CameraCapture({
               <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-black/10 py-10 text-center dark:border-white/10">
                 <Camera className="size-8 text-slate-300" />
                 <p className="px-6 text-sm text-slate-500 dark:text-slate-400">
-                  Camera isn&apos;t available. You can still punch in with just your location.
+                  {onSkip
+                    ? "Camera isn't available. You can still punch in with just your location."
+                    : "Camera isn't available. Allow this site to use the camera in your browser settings, then try again."}
                 </p>
               </div>
             ) : previewUrl ? (
               <div className="overflow-hidden rounded-2xl border border-black/10 dark:border-white/10">
                 {/* eslint-disable-next-line @next/next/no-img-element -- blob: preview URL, not eligible for next/image optimization */}
-                <img src={previewUrl} alt="Captured selfie" className="w-full scale-x-[-1] object-cover" />
+                <img src={previewUrl} alt="Your photo" className={cn("w-full object-cover", mirror)} />
               </div>
             ) : (
               <div className="overflow-hidden rounded-2xl border border-black/10 bg-black dark:border-white/10">
@@ -154,7 +172,7 @@ export function CameraCapture({
                   autoPlay
                   playsInline
                   muted
-                  className="aspect-[4/5] w-full scale-x-[-1] object-cover"
+                  className={cn("aspect-[4/5] w-full object-cover", mirror)}
                 />
               </div>
             )}
@@ -162,23 +180,25 @@ export function CameraCapture({
 
             <div className="mt-4 flex gap-2">
               {unavailable ? (
-                <Button fullWidth onClick={onSkip}>
-                  Continue without photo
+                <Button fullWidth onClick={onSkip ?? onClose}>
+                  {onSkip ? "Continue without photo" : "Close"}
                 </Button>
               ) : previewUrl && previewFile ? (
                 <>
-                  <Button variant="secondary" className="flex-1" onClick={retake}>
+                  <Button variant="secondary" className="flex-1" onClick={retake} disabled={submitting}>
                     <RotateCcw className="size-4" /> Retake
                   </Button>
-                  <Button className="flex-1" onClick={() => onCapture(previewFile)}>
+                  <Button className="flex-1" onClick={() => onCapture(previewFile)} loading={submitting}>
                     <Check className="size-4" /> Use photo
                   </Button>
                 </>
               ) : (
                 <>
-                  <Button variant="ghost" onClick={onSkip}>
-                    Skip
-                  </Button>
+                  {onSkip && (
+                    <Button variant="ghost" onClick={onSkip}>
+                      Skip
+                    </Button>
+                  )}
                   <Button fullWidth onClick={capture}>
                     <Camera className="size-4" /> Capture
                   </Button>

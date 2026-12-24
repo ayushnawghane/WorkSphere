@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { todayLocalDate } from "@/lib/utils";
+import { orError } from "@/lib/api";
+import { loadCurrentDays } from "@/lib/day-board";
+import { addDays } from "@/lib/schedule";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { withSignedPhotoUrls } from "@/lib/attendance";
+
+const UPCOMING_DAYS = 7;
 
 export async function GET() {
   const supabase = await createClient();
@@ -24,52 +29,48 @@ export async function GET() {
     return NextResponse.json({ msg: "Profile not found" }, { status: 404 });
   }
 
-  const today = todayLocalDate();
+  const admin = createAdminClient();
 
-  const [{ data: branch }, { data: attendance }, { data: holidaysToday }, { data: leaveToday }, { data: isPlatformAdmin }] =
-    await Promise.all([
+  return orError("Could not load today's attendance", async () => {
+    const [{ data: branch }, [current], { data: isPlatformAdmin }, { count: teamSize }] = await Promise.all([
       profile.branch_id
         ? supabase.from("branches").select("*").eq("id", profile.branch_id).maybeSingle()
         : Promise.resolve({ data: null }),
-      supabase
-        .from("attendance")
-        .select("*")
-        .eq("user_id", user.id)
-        .eq("attendance_date", today)
-        .maybeSingle(),
-      supabase
-        .from("holidays")
-        .select("name, branch_id")
-        .eq("date", today)
-        .or(`branch_id.is.null${profile.branch_id ? `,branch_id.eq.${profile.branch_id}` : ""}`),
-      supabase
-        .from("leave_requests")
-        .select("leave_type_id, is_half_day")
-        .eq("user_id", user.id)
-        .eq("status", "approved")
-        .lte("start_date", today)
-        .gte("end_date", today)
-        .limit(1),
+      loadCurrentDays(admin, profile.organization_id, { userIds: [user.id], daysAhead: UPCOMING_DAYS }),
       supabase.rpc("is_platform_admin"),
+      admin
+        .from("profiles")
+        .select("id", { count: "exact", head: true })
+        .eq("organization_id", profile.organization_id)
+        .eq("manager_id", user.id)
+        .eq("is_active", true),
     ]);
 
-  const leaveRow = leaveToday?.[0] ?? null;
-  let leaveTypeName: string | null = null;
-  if (leaveRow) {
-    const { data: leaveType } = await supabase
-      .from("leave_types")
-      .select("name")
-      .eq("id", leaveRow.leave_type_id)
-      .maybeSingle();
-    leaveTypeName = leaveType?.name ?? "Leave";
-  }
+    // Nothing comes back for a deactivated account.
+    const shift = current ? { date: current.date, ...current.day } : null;
+    const upcoming = current
+      ? Array.from({ length: UPCOMING_DAYS }, (_, i) => {
+          const date = addDays(current.date, i + 1);
+          return {
+            date,
+            ...current.schedule.on(date),
+            leaveName: current.leaveByDate.get(date)?.leaveTypeName ?? null,
+          };
+        })
+      : [];
 
-  return NextResponse.json({
-    profile,
-    branch: branch ?? null,
-    attendance: attendance ? await withSignedPhotoUrls(supabase, attendance) : null,
-    holidayToday: holidaysToday?.[0]?.name ?? null,
-    leaveToday: leaveRow ? { leaveTypeName, isHalfDay: leaveRow.is_half_day } : null,
-    isPlatformAdmin: Boolean(isPlatformAdmin),
+    return NextResponse.json({
+      profile,
+      branch: branch ?? null,
+      attendance: current?.record ? await withSignedPhotoUrls(supabase, current.record) : null,
+      shift,
+      upcoming,
+      holidayToday: shift?.holidayName ?? null,
+      leaveToday: current?.leave
+        ? { leaveTypeName: current.leave.leaveTypeName, isHalfDay: current.leave.isHalfDay }
+        : null,
+      isPlatformAdmin: Boolean(isPlatformAdmin),
+      isManager: Boolean(teamSize),
+    });
   });
 }

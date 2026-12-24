@@ -1,12 +1,18 @@
 import Link from "next/link";
 import {
+  AlarmClock,
   Building2,
+  MapPinned,
   Users,
+  Wallet,
   ClipboardList,
   LogIn,
   CalendarDays,
+  CalendarRange,
+  Radio,
   Tags,
   CalendarCheck2,
+  Clock,
   ChevronRight,
 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -22,6 +28,7 @@ export default async function AdminDashboardPage() {
     { count: activeBranches },
     { count: punchedInToday },
     { count: pendingLeaveRequests },
+    { count: pendingCorrections },
   ] = await Promise.all([
     supabase.from("profiles").select("id", { count: "exact", head: true }).eq("is_active", true),
     supabase.from("branches").select("id", { count: "exact", head: true }).eq("is_active", true),
@@ -31,12 +38,21 @@ export default async function AdminDashboardPage() {
       .eq("attendance_date", todayLocalDate())
       .not("punch_in", "is", null),
     supabase.from("leave_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    supabase
+      .from("attendance_corrections")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending"),
   ]);
 
   const links = [
+    { href: "/admin/live", label: "Who's in", icon: Radio, desc: "Live view of everyone right now", bg: "bg-[#4F7286]" },
     { href: "/admin/branches", label: "Branches", icon: Building2, desc: "Locations & geofences", bg: "bg-[#2F3E6E]" },
     { href: "/admin/employees", label: "Employees", icon: Users, desc: "Logins & assignments", bg: "bg-[#101010]" },
+    { href: "/admin/shifts", label: "Shifts", icon: AlarmClock, desc: "Working hours & punch reminders", bg: "bg-[#8A7996]" },
+    { href: "/admin/roster", label: "Roster", icon: CalendarRange, desc: "Who works when, week by week", bg: "bg-[#6B5A56]" },
     { href: "/admin/reports", label: "Reports", icon: ClipboardList, desc: "Attendance across everyone", bg: "bg-[#4F7286]" },
+    { href: "/admin/payroll", label: "Payroll", icon: Wallet, desc: "Days to pay and overtime", bg: "bg-[#2F3E6E]" },
+    { href: "/admin/visits", label: "Field visits", icon: MapPinned, desc: "Client visits with photo & place", bg: "bg-[#101010]" },
     { href: "/admin/holidays", label: "Holidays", icon: CalendarDays, desc: "Company holiday calendar", bg: "bg-[#8A7996]" },
     { href: "/admin/leave-types", label: "Leave Types", icon: Tags, desc: "Casual, sick, and other leave", bg: "bg-[#6B5A56]" },
     {
@@ -46,6 +62,14 @@ export default async function AdminDashboardPage() {
       desc: "Review and approve time off",
       bg: "bg-[#8C3B46]",
       badge: pendingLeaveRequests ?? 0,
+    },
+    {
+      href: "/admin/corrections",
+      label: "Corrections",
+      icon: Clock,
+      desc: "Missed or wrong punches",
+      bg: "bg-[#2F3E6E]",
+      badge: pendingCorrections ?? 0,
     },
   ];
 
@@ -101,7 +125,7 @@ export default async function AdminDashboardPage() {
           <div className="hero-tile rounded-[14px] px-3 py-2.5">
             <p className="text-[10px] text-[#999898]">Pending</p>
             <p className="font-display tabular-nums mt-0.5 text-lg font-semibold text-white">
-              {pendingLeaveRequests ?? 0}
+              {(pendingLeaveRequests ?? 0) + (pendingCorrections ?? 0)}
             </p>
           </div>
         </div>

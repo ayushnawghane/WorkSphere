@@ -2,18 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { distanceInMeters } from "@/lib/geo";
-import { todayLocalDate } from "@/lib/utils";
+import { loadCurrentDays } from "@/lib/day-board";
 import { PHOTO_BUCKET, withSignedPhotoUrls } from "@/lib/attendance";
+import { checkPhoto } from "@/lib/photo";
 import { isValidLatLng, parseNumberField } from "@/lib/validation";
 import type { Json } from "@/lib/database.types";
-
-const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-const ALLOWED_PHOTO_TYPES = new Map<string, string>([
-  ["image/jpeg", "jpg"],
-  ["image/jpg", "jpg"],
-  ["image/png", "png"],
-  ["image/webp", "webp"],
-]);
 
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
@@ -101,19 +94,22 @@ export async function POST(request: NextRequest) {
   // service-role client so the geofence/time checks above can't be bypassed
   // by a client that skips straight to a direct table write.
   const admin = createAdminClient();
-  const attendance_date = todayLocalDate();
-
-  const { data: existing } = await admin
-    .from("attendance")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("organization_id", profile.organization_id)
-    .eq("attendance_date", attendance_date)
-    .maybeSingle();
+  // Not always today: a 6 AM punch-out belongs to the night shift that
+  // started yesterday. Failing here beats filing a punch under the wrong day.
+  let current;
+  try {
+    [current] = await loadCurrentDays(admin, profile.organization_id, { userIds: [user.id] });
+  } catch (error) {
+    console.error("Could not work out the shift for a punch:", error);
+  }
+  if (!current) {
+    return NextResponse.json({ msg: "Could not load your shift, please try again" }, { status: 500 });
+  }
+  const { date: attendance_date, record: existing, day } = current;
 
   if (existing?.punch_in && existing?.punch_out) {
     return NextResponse.json(
-      { msg: "You have already punched out today" },
+      { msg: "You have already punched out for this shift" },
       { status: 409 }
     );
   }
@@ -123,20 +119,9 @@ export async function POST(request: NextRequest) {
 
   let photoPath: string | null = null;
   if (photo instanceof File && photo.size > 0) {
-    const ext = ALLOWED_PHOTO_TYPES.get(photo.type);
-    if (!ext) {
-      return NextResponse.json(
-        { msg: "Selfie must be a JPEG, PNG, or WebP image" },
-        { status: 422 }
-      );
-    }
-    if (photo.size > MAX_PHOTO_BYTES) {
-      return NextResponse.json(
-        { msg: "Selfie image must be smaller than 5 MB" },
-        { status: 422 }
-      );
-    }
-    photoPath = `${user.id}/${attendance_date}-${direction}.${ext}`;
+    const checked = checkPhoto(photo);
+    if ("msg" in checked) return NextResponse.json({ msg: checked.msg }, { status: 422 });
+    photoPath = `${user.id}/${attendance_date}-${direction}.${checked.ext}`;
     const { error: uploadError } = await admin.storage
       .from(PHOTO_BUCKET)
       .upload(photoPath, photo, {
@@ -166,6 +151,8 @@ export async function POST(request: NextRequest) {
             punch_in_lat: lat,
             punch_in_lng: lng,
             punch_in_photo_url: photoPath,
+            scheduled_start: day.rosteredOff ? null : day.hours?.start ?? null,
+            scheduled_end: day.rosteredOff ? null : day.hours?.end ?? null,
             log_data,
           })
           .select("*")

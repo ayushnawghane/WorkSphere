@@ -14,8 +14,15 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Field, inputClass } from "@/components/ui/Field";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate } from "@/lib/utils";
-import { leaveRequestDayCount } from "@/lib/leave";
+import { formatDays } from "@/lib/leave-balance";
+import { LeaveBalanceList, type LeaveTypeWithBalance } from "@/components/LeaveBalanceList";
 import type { LeaveRequest, LeaveType } from "@/lib/database.types";
+
+interface LeaveRequestWithSplit extends LeaveRequest {
+  leave_type_name: string;
+  paid_days: number;
+  unpaid_days: number;
+}
 
 const STATUS_TONE: Record<LeaveRequest["status"], BadgeTone> = {
   pending: "warning",
@@ -27,15 +34,12 @@ export function LeaveScreen() {
   const router = useRouter();
   const { show } = useToast();
 
-  const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
-  const [requests, setRequests] = useState<LeaveRequest[]>([]);
-  const [usedByType, setUsedByType] = useState<Record<string, number>>({});
+  const [leaveTypes, setLeaveTypes] = useState<LeaveTypeWithBalance[]>([]);
+  const [requests, setRequests] = useState<LeaveRequestWithSplit[]>([]);
   const [loading, setLoading] = useState(true);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
-
-  const leaveTypeById = new Map(leaveTypes.map((lt) => [lt.id, lt]));
 
   const fetchAll = async () => {
     try {
@@ -51,7 +55,6 @@ export function LeaveScreen() {
       }
       setLeaveTypes(data.leaveTypes ?? []);
       setRequests(data.requests ?? []);
-      setUsedByType(data.usedByType ?? {});
     } catch {
       show("Network error — couldn't load leave requests.", "error");
     } finally {
@@ -122,17 +125,8 @@ export function LeaveScreen() {
       {loading ? (
         <Skeleton className="h-20 w-full rounded-2xl" />
       ) : leaveTypes.length > 0 ? (
-        <Card data-tour="leave-quota" className="flex flex-wrap gap-x-5 gap-y-2 p-4">
-          {leaveTypes.map((lt) => (
-            <div key={lt.id} className="flex items-center gap-1.5 text-xs">
-              <span className="size-2.5 rounded-full" style={{ backgroundColor: lt.color }} />
-              <span className="text-[var(--text-muted)]">{lt.name}</span>
-              <span className="font-semibold text-[var(--text)]">
-                {usedByType[lt.id] ?? 0}
-                {lt.annual_quota != null ? ` / ${lt.annual_quota}` : ""}
-              </span>
-            </div>
-          ))}
+        <Card data-tour="leave-quota" className="p-4">
+          <LeaveBalanceList leaveTypes={leaveTypes} />
         </Card>
       ) : null}
 
@@ -151,7 +145,7 @@ export function LeaveScreen() {
               <Card className="flex flex-col gap-1.5 p-4">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm font-semibold text-[var(--text)]">
-                    {leaveTypeById.get(req.leave_type_id)?.name ?? "Leave"}
+                    {req.leave_type_name}
                   </p>
                   <Badge tone={STATUS_TONE[req.status]} className="capitalize">
                     {req.status}
@@ -163,8 +157,15 @@ export function LeaveScreen() {
                     : `${formatDate(req.start_date + "T00:00:00")} – ${formatDate(req.end_date + "T00:00:00")}`}
                   {req.is_half_day ? " (half day)" : ""}
                   {" · "}
-                  {leaveRequestDayCount(req)} day{leaveRequestDayCount(req) === 1 ? "" : "s"}
+                  {formatDays(req.paid_days + req.unpaid_days)}
                 </p>
+                {req.unpaid_days > 0 && req.status !== "rejected" && (
+                  <p className="text-xs font-semibold text-[#782E38] dark:text-[#F0C8CD]">
+                    {req.paid_days > 0
+                      ? `${formatDays(req.paid_days)} paid, ${formatDays(req.unpaid_days)} without pay`
+                      : "Without pay"}
+                  </p>
+                )}
                 {req.reason && <p className="text-xs text-[var(--text-muted)]">&ldquo;{req.reason}&rdquo;</p>}
                 {req.review_note && (
                   <p className="text-xs text-[var(--text-muted)]">Note: &ldquo;{req.review_note}&rdquo;</p>
@@ -301,6 +302,13 @@ function LeaveRequestForm({
         </label>
       )}
 
+      <LeaveCost
+        leaveType={leaveTypes.find((lt) => lt.id === leaveTypeId)}
+        startDate={startDate}
+        endDate={endDate}
+        isHalfDay={singleDay && isHalfDay}
+      />
+
       <Field label="Reason (optional)">
         <textarea
           className={`${inputClass} min-h-20 resize-none`}
@@ -313,5 +321,80 @@ function LeaveRequestForm({
         Submit request
       </Button>
     </form>
+  );
+}
+
+/** Tells the employee, before they apply, how many of the days will be paid. */
+function LeaveCost({
+  leaveType,
+  startDate,
+  endDate,
+  isHalfDay,
+}: {
+  leaveType: LeaveType | undefined;
+  startDate: string;
+  endDate: string;
+  isHalfDay: boolean;
+}) {
+  const [cost, setCost] = useState<{ paid: number; unpaid: number } | null>(null);
+  const leaveTypeId = leaveType?.id;
+
+  useEffect(() => {
+    setCost(null);
+    if (!leaveTypeId || !startDate || !endDate || endDate < startDate) return;
+
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const params = new URLSearchParams({
+        leave_type_id: leaveTypeId,
+        start_date: startDate,
+        end_date: endDate,
+        is_half_day: String(isHalfDay),
+      });
+      try {
+        const res = await fetch(`/api/leave/preview?${params}`, { signal: controller.signal });
+        if (!res.ok) return;
+        const data = await res.json();
+        setCost({ paid: data.paid_days, unpaid: data.unpaid_days });
+      } catch {
+        // Only a hint: the request can still be sent, and is checked again then.
+      }
+    }, 250);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [leaveTypeId, startDate, endDate, isHalfDay]);
+
+  let message: string | null = null;
+  const total = cost ? cost.paid + cost.unpaid : 0;
+  if (cost && total === 0) {
+    message = "These dates are already weekly offs or holidays, so no leave is needed.";
+  } else if (cost && !leaveType?.is_paid) {
+    message = `${formatDays(total)}. This leave type is without pay.`;
+  } else if (cost && cost.unpaid > 0) {
+    message =
+      cost.paid > 0
+        ? `Your balance covers ${cost.paid} of these ${formatDays(total)}. The other ${formatDays(cost.unpaid)} will be leave without pay.`
+        : `You have no ${leaveType?.name ?? "leave"} left. ${total === 1 ? "This day" : `All ${formatDays(total)}`} will be leave without pay.`;
+  } else if (cost) {
+    message = `${formatDays(total)}, covered by your balance. Weekly offs and holidays aren't counted.`;
+  }
+
+  return (
+    <div aria-live="polite">
+      {message && (
+        <p
+          className={
+            cost && (cost.unpaid > 0 || total === 0)
+              ? "rounded-xl bg-[#8C3B46]/10 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-[#782E38] dark:bg-[#8C3B46]/35 dark:text-[#F0C8CD]"
+              : "rounded-xl bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs leading-relaxed text-[var(--text-muted)]"
+          }
+        >
+          {message}
+        </p>
+      )}
+    </div>
   );
 }

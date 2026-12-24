@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarX, ChevronDown } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -8,8 +8,11 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useToast } from "@/components/ui/Toast";
 import { AttendanceDayCard } from "@/components/AttendanceDayCard";
-import { MONTH_NAMES } from "@/lib/utils";
+import { CorrectionSheet } from "@/components/CorrectionSheet";
+import { earliestCorrectionDate } from "@/lib/corrections";
+import { MONTH_NAMES, formatTime, todayLocalDate } from "@/lib/utils";
 import type { DayEntry, MonthSummary } from "@/lib/attendance";
+import type { AttendanceCorrection } from "@/lib/database.types";
 
 export function HistoryScreen() {
   const router = useRouter();
@@ -25,6 +28,38 @@ export function HistoryScreen() {
   const [days, setDays] = useState<DayEntry[]>([]);
   const [summary, setSummary] = useState<MonthSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  // Newest first, so the first match for a date is its latest request.
+  const [corrections, setCorrections] = useState<AttendanceCorrection[]>([]);
+  const [correcting, setCorrecting] = useState<DayEntry | null>(null);
+  const [cancellingId, setCancellingId] = useState<string | null>(null);
+
+  const loadCorrections = async () => {
+    try {
+      const res = await fetch("/api/attendance/corrections");
+      if (res.ok) setCorrections((await res.json()).corrections ?? []);
+    } catch {
+      // The month itself still loads and reports its own errors.
+    }
+  };
+
+  useEffect(() => {
+    loadCorrections();
+  }, []);
+
+  const cancelCorrection = async (id: string) => {
+    if (!confirm("Cancel this correction request?")) return;
+    setCancellingId(id);
+    try {
+      const res = await fetch(`/api/attendance/corrections/${id}`, { method: "DELETE" });
+      const data = await res.json();
+      show(res.ok ? "Correction cancelled" : data.msg || "Something went wrong.", res.ok ? "success" : "error");
+      await loadCorrections();
+    } catch {
+      show("Network error, please try again.", "error");
+    } finally {
+      setCancellingId(null);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -64,6 +99,55 @@ export function HistoryScreen() {
   }, [year, month, router, show]);
 
   const visibleDays = days.filter((d) => d.status !== "off");
+  const today = todayLocalDate();
+  const earliest = earliestCorrectionDate(today);
+
+  const correctionFooter = (entry: DayEntry): ReactNode => {
+    const latest = corrections.find((c) => c.attendance_date === entry.date);
+    const canRequest =
+      entry.date >= earliest &&
+      entry.date <= today &&
+      (entry.status === "present" || entry.status === "incomplete" || entry.status === "absent");
+
+    if (latest?.status === "pending") {
+      return (
+        <div className="flex items-center justify-between gap-3 text-xs">
+          <span className="text-[var(--text-muted)]">
+            Correction waiting: {formatTime(latest.requested_in)}
+            {latest.requested_out ? ` to ${formatTime(latest.requested_out)}` : ""}
+          </span>
+          <button
+            type="button"
+            onClick={() => cancelCorrection(latest.id)}
+            disabled={cancellingId === latest.id}
+            className="shrink-0 rounded font-semibold text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 dark:text-rose-400"
+          >
+            Cancel
+          </button>
+        </div>
+      );
+    }
+    if (!canRequest && latest?.status !== "rejected") return null;
+
+    return (
+      <div className="flex flex-col gap-1.5 text-xs">
+        {latest?.status === "rejected" && (
+          <span className="text-[var(--text-muted)]">
+            Correction rejected{latest.review_note ? `: ${latest.review_note}` : ""}
+          </span>
+        )}
+        {canRequest && (
+          <button
+            type="button"
+            onClick={() => setCorrecting(entry)}
+            className="w-fit rounded font-semibold text-brand-600 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] dark:text-brand-300"
+          >
+            Request correction
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const segments = summary
     ? [
@@ -197,7 +281,9 @@ export function HistoryScreen() {
               <Skeleton key={i} className="h-[72px] w-full rounded-2xl" />
             ))
           ) : visibleDays.length > 0 ? (
-            visibleDays.map((entry) => <AttendanceDayCard key={entry.date} entry={entry} />)
+            visibleDays.map((entry) => (
+              <AttendanceDayCard key={entry.date} entry={entry} footer={correctionFooter(entry)} />
+            ))
           ) : (
             <EmptyState
               icon={CalendarX}
@@ -207,6 +293,15 @@ export function HistoryScreen() {
           )}
         </div>
       </div>
+
+      <CorrectionSheet
+        entry={correcting}
+        onClose={() => setCorrecting(null)}
+        onSubmitted={() => {
+          setCorrecting(null);
+          loadCorrections();
+        }}
+      />
     </div>
   );
 }

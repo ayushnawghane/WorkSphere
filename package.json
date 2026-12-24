@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test": "bun test",
     "icons": "node scripts/generate-icons.mjs",
     "migrate": "node --env-file=.env.local scripts/run-migrations.mjs",
     "seed": "node --env-file=.env.local scripts/seed-test-employee.mjs",

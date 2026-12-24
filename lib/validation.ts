@@ -22,6 +22,11 @@ export function isValidCalendarDate(date: string): boolean {
   );
 }
 
+/** A start or last working day: a real date, in a year that isn't a typing slip. */
+export function isValidEmploymentDate(date: string): boolean {
+  return isValidCalendarDate(date) && date >= "1950-01-01" && date <= "2100-12-31";
+}
+
 export function isValidTimeOfDay(time: string): boolean {
   return TIME_RE.test(time);
 }
@@ -45,6 +50,13 @@ export function parseNumberField(value: unknown): number {
   if (typeof value === "number") return value;
   if (typeof value === "string" && value.trim() !== "") return Number(value);
   return Number.NaN;
+}
+
+/** Carry-over limit in whole or half days. Empty means 0; null means invalid. */
+export function parseCarryForward(value: unknown): number | null {
+  if (value === undefined || value === null || value === "") return 0;
+  const days = parseNumberField(value);
+  return Number.isInteger(days * 2) && days >= 0 && days <= 366 ? days : null;
 }
 
 export function parseYearMonth(
@@ -118,6 +130,24 @@ export async function readJsonBody(request: Request): Promise<Record<string, unk
   } catch {
     return null;
   }
+}
+
+/** Verifies a manager_id is another active person in the caller's organization. */
+export async function isValidManager(
+  admin: SupabaseClient<Database>,
+  organizationId: string,
+  managerId: string,
+  employeeId: string | null
+): Promise<boolean> {
+  if (!isUuid(managerId) || managerId === employeeId) return false;
+  const { data } = await admin
+    .from("profiles")
+    .select("id")
+    .eq("id", managerId)
+    .eq("organization_id", organizationId)
+    .eq("is_active", true)
+    .maybeSingle();
+  return Boolean(data);
 }
 
 /** Verifies a branch_id exists and belongs to the caller's organization. */

@@ -9,25 +9,26 @@ import {
   LogOut,
   CheckCircle2,
   MapPin,
+  MapPinned,
   Loader2,
   PartyPopper,
   CalendarOff,
   History,
   HelpCircle,
   User,
-  Clock,
   Camera,
   ChevronRight,
 } from "lucide-react";
 import { CameraCapture } from "@/components/CameraCapture";
 import { NotificationBell } from "@/components/NotificationBell";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ShiftCard, type ShiftDay, type UpcomingDay } from "@/components/ShiftCard";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { getCurrentPosition, type Coords } from "@/lib/geo";
-import { formatTime, formatTimeOfDay, formatWorkingDays } from "@/lib/utils";
+import { formatTime } from "@/lib/utils";
 import type { Attendance, Branch, Profile } from "@/lib/database.types";
 
 export function PunchScreen() {
@@ -38,6 +39,8 @@ export function PunchScreen() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [branch, setBranch] = useState<Branch | null>(null);
   const [attendance, setAttendance] = useState<Attendance | null>(null);
+  const [shift, setShift] = useState<ShiftDay | null>(null);
+  const [upcoming, setUpcoming] = useState<UpcomingDay[]>([]);
   const [holidayToday, setHolidayToday] = useState<string | null>(null);
   const [leaveToday, setLeaveToday] = useState<{ leaveTypeName: string; isHalfDay: boolean } | null>(null);
 
@@ -68,6 +71,8 @@ export function PunchScreen() {
       setProfile(data.profile ?? null);
       setBranch(data.branch ?? null);
       setAttendance(data.attendance ?? null);
+      setShift(data.shift ?? null);
+      setUpcoming(data.upcoming ?? []);
       setHolidayToday(data.holidayToday ?? null);
       setLeaveToday(data.leaveToday ?? null);
     } catch {
@@ -79,6 +84,12 @@ export function PunchScreen() {
 
   useEffect(() => {
     fetchToday();
+    // The app is often left open between shifts, so catch up on return.
+    const refresh = () => {
+      if (document.visibilityState === "visible") fetchToday();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -230,7 +241,7 @@ export function PunchScreen() {
           <div className="hero-tile rounded-[14px] px-2.5 py-2">
             <p className="text-[10px] text-[#999898]">Shift</p>
             <p className="font-display tabular-nums mt-0.5 truncate text-xs font-semibold text-white">
-              {branch ? branch.work_start_time.slice(0, 5) : "—"}
+              {shift?.hours ? (shift.working ? shift.hours.start.slice(0, 5) : "Off") : "—"}
             </p>
           </div>
         </div>
@@ -331,9 +342,9 @@ export function PunchScreen() {
               </p>
             </div>
             <div className="text-right">
-              <p className="font-display tabular-nums text-sm font-semibold text-[var(--text)]">
+              <div className="font-display tabular-nums text-sm font-semibold text-[var(--text)]">
                 {loading ? <Skeleton className="h-4 w-16" /> : formatTime(attendance?.punch_in ?? null)}
-              </p>
+              </div>
               <p className="text-[11px] text-[var(--text-muted)]">
                 {attendance?.punch_in ? "Recorded" : "Pending"}
               </p>
@@ -351,37 +362,32 @@ export function PunchScreen() {
               </p>
             </div>
             <div className="text-right">
-              <p className="font-display tabular-nums text-sm font-semibold text-[var(--text)]">
+              <div className="font-display tabular-nums text-sm font-semibold text-[var(--text)]">
                 {loading ? <Skeleton className="h-4 w-16" /> : formatTime(attendance?.punch_out ?? null)}
-              </p>
+              </div>
               <p className="text-[11px] text-[var(--text-muted)]">
                 {attendance?.punch_out ? "Recorded" : "Pending"}
               </p>
             </div>
           </Card>
 
-          {branch && (
-            <Card className="flex items-center gap-3 p-3.5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#2F3E6E] text-white">
-                <Clock className="size-4" strokeWidth={1.9} />
+          {shift && (shift.hours || shift.holidayName) && <ShiftCard shift={shift} upcoming={upcoming} />}
+        </section>
+
+        {profile?.field_visits_enabled && (
+          <Link href="/visits" className="block" data-tour="home-visits">
+            <Card variant="interactive" className="flex items-center gap-3 p-3.5">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#4F7286] text-white">
+                <MapPinned className="size-4" strokeWidth={1.9} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-[var(--text)]">Shift Schedule</p>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  {formatWorkingDays(branch.working_days)}
-                </p>
+                <p className="text-sm font-semibold text-[var(--text)]">Field visits</p>
+                <p className="text-[11px] text-[var(--text-muted)]">Check in and out at a client</p>
               </div>
-              <div className="text-right">
-                <p className="font-display tabular-nums text-xs font-semibold text-[var(--text)]">
-                  {formatTimeOfDay(branch.work_start_time)}
-                </p>
-                <p className="font-display tabular-nums text-[11px] text-[var(--text-muted)]">
-                  to {formatTimeOfDay(branch.work_end_time)}
-                </p>
-              </div>
+              <ChevronRight className="size-4 shrink-0 text-[var(--text-subtle)]" />
             </Card>
-          )}
-        </section>
+          </Link>
+        )}
 
         {/* Quick access strip */}
         <div className="grid grid-cols-2 gap-2.5">

@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { Field, inputClass } from "@/components/ui/Field";
 import { Button } from "@/components/ui/Button";
-import type { Branch } from "@/lib/database.types";
+import { formatHours } from "@/lib/schedule";
+import { todayLocalDate } from "@/lib/utils";
+import type { Branch, Shift } from "@/lib/database.types";
 
 export interface EmployeeWithEmail {
   id: string;
@@ -12,10 +14,17 @@ export interface EmployeeWithEmail {
   full_name: string;
   phone: string | null;
   branch_id: string | null;
+  manager_id: string | null;
+  manager_name: string | null;
+  shift_id: string | null;
+  shift_name: string | null;
   role: "employee" | "admin";
   punch_type: "app" | "selfie";
   location_required: boolean;
   is_active: boolean;
+  start_date: string;
+  end_date: string | null;
+  field_visits_enabled: boolean;
 }
 
 export interface EmployeeFormValues {
@@ -25,19 +34,30 @@ export interface EmployeeFormValues {
   phone: string;
   employee_code: string;
   branch_id: string;
+  manager_id: string;
+  shift_id: string;
   role: "employee" | "admin";
   punch_type: "app" | "selfie";
   location_required: boolean;
+  start_date: string;
+  /** Only sent for someone who has been deactivated. */
+  end_date: string;
+  field_visits_enabled: boolean;
 }
 
 export function EmployeeForm({
   initial,
   branches,
+  employees,
+  shifts,
   submitting,
   onSubmit,
 }: {
   initial?: EmployeeWithEmail | null;
   branches: Branch[];
+  /** Everyone in the organization, to choose a manager from. */
+  employees: EmployeeWithEmail[];
+  shifts: Shift[];
   submitting: boolean;
   onSubmit: (values: EmployeeFormValues) => void;
 }) {
@@ -48,12 +68,22 @@ export function EmployeeForm({
     phone: initial?.phone ?? "",
     employee_code: initial?.employee_code ?? "",
     branch_id: initial?.branch_id ?? "",
+    manager_id: initial?.manager_id ?? "",
+    shift_id: initial?.shift_id ?? "",
     role: initial?.role ?? "employee",
     punch_type: initial?.punch_type ?? "app",
     location_required: initial?.location_required ?? true,
+    start_date: initial?.start_date ?? todayLocalDate(),
+    end_date: initial?.end_date ?? "",
+    field_visits_enabled: initial?.field_visits_enabled ?? false,
   });
 
   const isEdit = Boolean(initial);
+  // A manager who has since been deactivated stays in the list for the
+  // people who still have them, so the field shows what is saved.
+  const managers = employees.filter(
+    (e) => e.id !== initial?.id && (e.is_active || e.id === initial?.manager_id)
+  );
 
   return (
     <form
@@ -115,6 +145,29 @@ export function EmployeeForm({
         </Field>
       </div>
 
+      <Field label="Start date" hint="Attendance, leave and payroll count from this day.">
+        <input
+          className={inputClass}
+          type="date"
+          value={values.start_date}
+          onChange={(e) => setValues((v) => ({ ...v, start_date: e.target.value }))}
+          required
+        />
+      </Field>
+
+      {initial && !initial.is_active && (
+        <Field label="Last working day" hint="Nothing after this day is counted.">
+          <input
+            className={inputClass}
+            type="date"
+            min={values.start_date}
+            max={todayLocalDate()}
+            value={values.end_date}
+            onChange={(e) => setValues((v) => ({ ...v, end_date: e.target.value }))}
+          />
+        </Field>
+      )}
+
       <Field label="Branch">
         <select
           className={inputClass}
@@ -125,6 +178,39 @@ export function EmployeeForm({
           {branches.map((b) => (
             <option key={b.id} value={b.id}>
               {b.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+
+      <Field label="Shift" hint={isEdit ? "A change applies from today. Past days keep the old shift." : undefined}>
+        <select
+          className={inputClass}
+          value={values.shift_id}
+          onChange={(e) => setValues((v) => ({ ...v, shift_id: e.target.value }))}
+        >
+          <option value="">Branch hours</option>
+          {shifts
+            .filter((s) => s.is_active || s.id === initial?.shift_id)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}, {formatHours({ start: s.start_time, end: s.end_time })}
+                {s.is_active ? "" : " (switched off)"}
+              </option>
+            ))}
+        </select>
+      </Field>
+
+      <Field label="Manager" hint="Approves this person's leave and attendance corrections. Without one, admins do.">
+        <select
+          className={inputClass}
+          value={values.manager_id}
+          onChange={(e) => setValues((v) => ({ ...v, manager_id: e.target.value }))}
+        >
+          <option value="">No manager</option>
+          {managers.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.full_name} ({m.employee_code}){m.is_active ? "" : ", inactive"}
             </option>
           ))}
         </select>
@@ -162,6 +248,22 @@ export function EmployeeForm({
         />
         Require being at the branch to punch in/out
       </label>
+
+      <label className="flex items-center gap-2 text-sm text-[var(--text)]">
+        <input
+          type="checkbox"
+          checked={values.field_visits_enabled}
+          onChange={(e) => setValues((v) => ({ ...v, field_visits_enabled: e.target.checked }))}
+          className="size-4 rounded accent-brand-600"
+        />
+        Can log field visits
+      </label>
+      {values.field_visits_enabled && values.location_required && (
+        <p className="-mt-1 text-[11px] text-[var(--text-muted)]">
+          If they start or end the day at a client&apos;s site, switch off the branch check above so they can punch from
+          there.
+        </p>
+      )}
 
       <Button type="submit" fullWidth loading={submitting} className="mt-2">
         {isEdit ? "Save changes" : "Add employee"}

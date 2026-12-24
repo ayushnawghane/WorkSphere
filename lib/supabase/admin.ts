@@ -20,6 +20,14 @@ export function createAdminClient() {
   );
 }
 
+/**
+ * The ids to put in an `.in()` filter, or null when there are too many for
+ * a request URL. Callers must then drop the extra rows themselves.
+ */
+export function idsForFilter(ids: string[] | null): string[] | null {
+  return ids && ids.length <= 100 ? ids : null;
+}
+
 const PAGE_SIZE = 1000;
 
 /**

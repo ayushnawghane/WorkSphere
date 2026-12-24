@@ -119,3 +119,14 @@ export function formatWorkingDays(days: number[]): string {
     .map((d) => WEEKDAY_LABELS[d])
     .join(", ");
 }
+
+/** Saves text as a file from the browser. */
+export function downloadCsv(filename: string, csv: string) {
+  // The byte order mark is what makes Excel read names in other scripts correctly.
+  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

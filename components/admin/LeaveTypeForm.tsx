@@ -9,6 +9,7 @@ export interface LeaveTypeFormValues {
   name: string;
   is_paid: boolean;
   annual_quota: string;
+  carry_forward_max: string;
   color: string;
   is_active: boolean;
 }
@@ -28,6 +29,7 @@ export function LeaveTypeForm({
     name: initial?.name ?? "",
     is_paid: initial?.is_paid ?? true,
     annual_quota: initial?.annual_quota != null ? String(initial.annual_quota) : "",
+    carry_forward_max: initial?.carry_forward_max ? String(initial.carry_forward_max) : "",
     color: initial?.color ?? COLOR_PRESETS[0],
     is_active: initial?.is_active ?? true,
   });
@@ -52,7 +54,10 @@ export function LeaveTypeForm({
         />
       </Field>
 
-      <Field label="Annual quota (days, optional — informational only)">
+      <Field
+        label="Days per leave year (optional)"
+        hint="Leave above this is allowed, as leave without pay. Empty means no limit."
+      >
         <input
           className={inputClass}
           type="number"
@@ -62,6 +67,21 @@ export function LeaveTypeForm({
           placeholder="No limit"
         />
       </Field>
+
+      {values.annual_quota !== "" && (
+        <Field label="Maximum days to carry over" hint="Unused days that move into the next leave year.">
+          <input
+            className={inputClass}
+            type="number"
+            min="0"
+            max="366"
+            step="0.5"
+            value={values.carry_forward_max}
+            onChange={(e) => setValues((v) => ({ ...v, carry_forward_max: e.target.value }))}
+            placeholder="0"
+          />
+        </Field>
+      )}
 
       <Field label="Color">
         <div className="flex flex-wrap gap-2">

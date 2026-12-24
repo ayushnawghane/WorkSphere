@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { MapPin } from "lucide-react";
 import { Field, inputClass } from "@/components/ui/Field";
+import { WorkingDaysField } from "@/components/admin/WorkingDaysField";
 import { Button } from "@/components/ui/Button";
-import { cn, WEEKDAY_LABELS } from "@/lib/utils";
 import type { Branch } from "@/lib/database.types";
 
 export interface BranchFormValues {
@@ -47,14 +47,6 @@ export function BranchForm({
     (e: React.ChangeEvent<HTMLInputElement>) =>
       setValues((v) => ({ ...v, [key]: e.target.value }));
 
-  const toggleDay = (day: number) => {
-    setValues((v) => ({
-      ...v,
-      working_days: v.working_days.includes(day)
-        ? v.working_days.filter((d) => d !== day)
-        : [...v.working_days, day].sort((a, b) => a - b),
-    }));
-  };
 
   const hasCoords = values.latitude !== "" && values.longitude !== "";
 
@@ -113,25 +105,10 @@ export function BranchForm({
         </a>
       )}
 
-      <Field label="Working days">
-        <div className="flex flex-wrap gap-1.5">
-          {WEEKDAY_LABELS.map((label, day) => (
-            <button
-              key={day}
-              type="button"
-              onClick={() => toggleDay(day)}
-              className={cn(
-                "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
-                values.working_days.includes(day)
-                  ? "bg-brand-600 text-white"
-                  : "bg-black/5 text-slate-500 dark:bg-white/10 dark:text-slate-400"
-              )}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </Field>
+      <WorkingDaysField
+        value={values.working_days}
+        onChange={(working_days) => setValues((v) => ({ ...v, working_days }))}
+      />
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Start time">

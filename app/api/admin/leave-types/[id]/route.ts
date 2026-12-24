@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isUuid, isValidHexColor, parseNumberField, readJsonBody } from "@/lib/validation";
+import { isUuid, isValidHexColor, parseCarryForward, parseNumberField, readJsonBody } from "@/lib/validation";
 import type { LeaveType } from "@/lib/database.types";
 
 export async function PATCH(
@@ -28,6 +28,13 @@ export async function PATCH(
   if (body.annual_quota !== undefined) {
     update.annual_quota =
       body.annual_quota === "" || body.annual_quota === null ? null : parseNumberField(body.annual_quota);
+  }
+  if (body.carry_forward_max !== undefined) {
+    const carryForward = parseCarryForward(body.carry_forward_max);
+    if (carryForward === null) {
+      return NextResponse.json({ msg: "Carry-over days must be a whole or half number" }, { status: 422 });
+    }
+    update.carry_forward_max = carryForward;
   }
 
   if (

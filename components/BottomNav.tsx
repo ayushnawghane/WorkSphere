@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Home, History, CalendarOff, User, ShieldCheck, HelpCircle } from "lucide-react";
+import { Home, History, CalendarOff, User, Users, ShieldCheck, HelpCircle } from "lucide-react";
+import { useTour } from "@/components/tour/TourProvider";
 import { cn } from "@/lib/utils";
 
 const BASE_ITEMS = [
@@ -15,20 +15,16 @@ const BASE_ITEMS = [
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
 
+const TEAM_ITEM = { href: "/team", label: "Team", icon: Users };
 const ADMIN_ITEM = { href: "/admin", label: "Admin", icon: ShieldCheck };
 
 export function BottomNav() {
   const pathname = usePathname();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const { access } = useTour();
 
-  useEffect(() => {
-    fetch("/api/attendance/today")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setIsAdmin(data?.profile?.role === "admin"))
-      .catch(() => setIsAdmin(false));
-  }, []);
-
-  const items = isAdmin ? [...BASE_ITEMS.slice(0, 3), ADMIN_ITEM, ...BASE_ITEMS.slice(3)] : BASE_ITEMS;
+  // Admins already review everyone, their own reports included, under Admin.
+  const extra = access?.role === "admin" ? ADMIN_ITEM : access?.isManager ? TEAM_ITEM : null;
+  const items = extra ? [...BASE_ITEMS.slice(0, 3), extra, ...BASE_ITEMS.slice(3)] : BASE_ITEMS;
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex justify-center px-4 pb-[calc(var(--safe-bottom)+14px)]">

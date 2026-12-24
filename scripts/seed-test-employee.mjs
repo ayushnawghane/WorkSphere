@@ -120,6 +120,7 @@ const { error: profileError } = await admin.from("profiles").upsert(
     branch_id: branch.id,
     location_required: hasRealCoords,
     is_active: true,
+    end_date: null,
   },
   { onConflict: "id" }
 );

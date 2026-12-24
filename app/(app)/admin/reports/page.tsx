@@ -2,24 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { Download, CalendarX } from "lucide-react";
-import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
-import { AttendanceDayCard } from "@/components/AttendanceDayCard";
-import { MONTH_NAMES, formatTime, workedHours } from "@/lib/utils";
+import { EmployeeReportCard, hasAttendance } from "@/components/EmployeeReportCard";
+import { MONTH_NAMES, downloadCsv, formatTime, workedHours } from "@/lib/utils";
 import { csvCell } from "@/lib/validation";
-import type { DayEntry, MonthSummary } from "@/lib/attendance";
+import type { DayEntry } from "@/lib/attendance";
+import type { EmployeeReport } from "@/lib/attendance-report";
 import type { Branch } from "@/lib/database.types";
 import type { EmployeeWithEmail } from "@/components/admin/EmployeeForm";
-
-interface EmployeeReport {
-  user_id: string;
-  employee_name: string;
-  employee_code: string;
-  branch_name: string | null;
-  days: DayEntry[];
-  summary: MonthSummary;
-}
 
 const STATUS_LABEL: Record<DayEntry["status"], string> = {
   present: "Present",
@@ -86,17 +77,7 @@ export default function AdminReportsPage() {
     };
   }, [year, month, branchId, employeeId, show]);
 
-  // Employees whose schedule has nothing to say this month (no branch, or
-  // joined after month-end) — every day is "off", so there's nothing to show.
-  const visibleReports = reports.filter(
-    (r) =>
-      r.summary.presentDays +
-        r.summary.absentDays +
-        r.summary.incompleteDays +
-        r.summary.holidayDays +
-        r.summary.leaveDays >
-      0
-  );
+  const visibleReports = reports.filter(hasAttendance);
 
   const exportCsv = () => {
     const esc = csvCell;
@@ -146,18 +127,12 @@ export default function AdminReportsPage() {
       lines.push(["", "", "", "", esc("Late Days"), esc(emp.summary.lateDays)].join(","));
       lines.push(["", "", "", "", esc("Holiday Days"), esc(emp.summary.holidayDays)].join(","));
       lines.push(["", "", "", "", esc("Leave Days"), esc(emp.summary.leaveDays)].join(","));
+      lines.push(["", "", "", "", esc("Unpaid Leave Days"), esc(emp.summary.unpaidLeaveDays)].join(","));
       lines.push(["", "", "", "", esc("Total Hours"), esc(emp.summary.totalHours)].join(","));
       lines.push("");
     }
 
-    const csv = lines.join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `attendance-${MONTH_NAMES[month - 1]}-${year}.csv`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadCsv(`attendance-${MONTH_NAMES[month - 1]}-${year}.csv`, lines.join("\n"));
   };
 
   return (
@@ -241,54 +216,8 @@ export default function AdminReportsPage() {
         </div>
       ) : (
         <div className="flex flex-col gap-6">
-          {visibleReports.map((emp) => (
-            <div key={emp.user_id} className="flex flex-col gap-2.5">
-              <Card className="flex items-center justify-between p-3">
-                <div>
-                  <p className="text-sm font-semibold text-[var(--text)]">{emp.employee_name}</p>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    {emp.employee_code}
-                    {emp.branch_name ? ` · ${emp.branch_name}` : ""}
-                  </p>
-                </div>
-                <div className="flex flex-wrap justify-end gap-x-3 gap-y-1.5 text-center text-xs">
-                  <div>
-                    <p className="font-semibold text-emerald-600 dark:text-emerald-400">{emp.summary.presentDays}</p>
-                    <p className="text-[var(--text-muted)]">Present</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-rose-600 dark:text-rose-400">{emp.summary.absentDays}</p>
-                    <p className="text-[var(--text-muted)]">Absent</p>
-                  </div>
-                  <div>
-                    <p className="font-semibold text-orange-600 dark:text-orange-400">{emp.summary.lateDays}</p>
-                    <p className="text-[var(--text-muted)]">Late</p>
-                  </div>
-                  {emp.summary.holidayDays > 0 && (
-                    <div>
-                      <p className="font-semibold text-violet-600 dark:text-violet-400">{emp.summary.holidayDays}</p>
-                      <p className="text-[var(--text-muted)]">Holiday</p>
-                    </div>
-                  )}
-                  {emp.summary.leaveDays > 0 && (
-                    <div>
-                      <p className="font-semibold text-sky-600 dark:text-sky-400">{emp.summary.leaveDays}</p>
-                      <p className="text-[var(--text-muted)]">Leave</p>
-                    </div>
-                  )}
-                  <div>
-                    <p className="font-semibold text-brand-600 dark:text-brand-300">{emp.summary.totalHours}h</p>
-                    <p className="text-[var(--text-muted)]">Hours</p>
-                  </div>
-                </div>
-              </Card>
-              {emp.days
-                .filter((d) => d.status !== "off")
-                .reverse()
-                .map((entry) => (
-                  <AttendanceDayCard key={entry.date} entry={entry} />
-                ))}
-            </div>
+          {visibleReports.map((report) => (
+            <EmployeeReportCard key={report.user_id} report={report} />
           ))}
         </div>
       )}

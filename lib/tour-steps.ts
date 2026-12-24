@@ -1,3 +1,6 @@
+/** Who a step is for. A manager is an employee with people reporting to them. */
+export type TourAudience = "employee" | "manager" | "admin";
+
 export type FeatureTourId =
   | "full"
   | "punch"
@@ -5,13 +8,21 @@ export type FeatureTourId =
   | "leave"
   | "notifications"
   | "profile"
+  | "visits"
+  | "team"
   | "admin-dashboard"
+  | "admin-live"
+  | "admin-shifts"
+  | "admin-roster"
   | "admin-branches"
   | "admin-employees"
   | "admin-holidays"
   | "admin-leave-types"
   | "admin-leave-requests"
-  | "admin-reports";
+  | "admin-corrections"
+  | "admin-reports"
+  | "admin-payroll"
+  | "admin-visits";
 
 export interface TourStep {
   id: string;
@@ -19,7 +30,7 @@ export interface TourStep {
   target?: string;
   title: string;
   body: string;
-  roles?: Array<"employee" | "admin">;
+  roles?: TourAudience[];
   type?: "choice";
   yesLabel?: string;
   noLabel?: string;
@@ -53,14 +64,22 @@ export const TOUR_STEPS: TourStep[] = [
     path: "/history",
     target: "history-header",
     title: "Your attendance history",
-    body: "Once you punch in/out a few times, your days show up here — like \"Present · 09:02–18:05\" or \"Late\" if you're past your branch's start time.",
+    body: "Once you punch in/out a few times, your days show up here — like \"Present · 09:02–18:05\" or \"Late\" if you're past your shift's start time. Missed a punch? Request a correction from here.",
   },
   {
     id: "leave",
     path: "/leave",
     target: "leave-apply-button",
     title: "Request time off",
-    body: "Tap here to apply for leave — pick a type and dates, e.g. \"Casual Leave, Aug 28–29\" — and track its status right on this screen.",
+    body: "Tap here to apply for leave — pick a type and dates, e.g. \"Casual Leave, Aug 28–29\" — and track its status right on this screen. You'll see your days left, and a warning if any day would be without pay.",
+  },
+  {
+    id: "team",
+    path: "/team",
+    target: "team-header",
+    title: "Your team",
+    body: "People report to you, so this is where you see who is in, plan their shifts, and approve their leave and attendance corrections.",
+    roles: ["manager"],
   },
   {
     id: "admin-choice",
@@ -82,6 +101,14 @@ export const TOUR_STEPS: TourStep[] = [
     roles: ["admin"],
   },
   {
+    id: "admin-live",
+    path: "/admin/live",
+    target: "admin-live-header",
+    title: "Who's in",
+    body: "A live view of who is in, late, not in yet, on leave or done. Leave it open and it keeps itself up to date.",
+    roles: ["admin"],
+  },
+  {
     id: "admin-branches",
     path: "/admin/branches",
     target: "admin-branches-header",
@@ -94,7 +121,23 @@ export const TOUR_STEPS: TourStep[] = [
     path: "/admin/employees",
     target: "admin-employees-header",
     title: "Employees",
-    body: "Add employees, assign them to a branch, and choose their punch type — a plain tap, or a selfie required on every punch.",
+    body: "Add employees one by one or import a whole list, assign them to a branch and a manager, and choose their punch type — a plain tap, or a selfie required on every punch.",
+    roles: ["admin"],
+  },
+  {
+    id: "admin-shifts",
+    path: "/admin/shifts",
+    target: "admin-shifts-header",
+    title: "Shifts and reminders",
+    body: "Add shifts for people who don't follow their branch's hours, night shifts included. This is also where you set when people are reminded about a missed punch.",
+    roles: ["admin"],
+  },
+  {
+    id: "admin-roster",
+    path: "/admin/roster",
+    target: "admin-roster-header",
+    title: "Roster",
+    body: "Tap a day to change someone's shift or give them a day off. They are told straight away.",
     roles: ["admin"],
   },
   {
@@ -110,7 +153,7 @@ export const TOUR_STEPS: TourStep[] = [
     path: "/admin/leave-types",
     target: "admin-leave-types-header",
     title: "Leave types",
-    body: "Define the leave types employees can apply against — e.g. Casual, Sick, paid or unpaid — with an optional annual quota.",
+    body: "Define the leave types employees can apply against — e.g. Casual, Sick, paid or unpaid — with a yearly limit and how many unused days carry over. You also pick the leave year here.",
     roles: ["admin"],
   },
   {
@@ -122,11 +165,35 @@ export const TOUR_STEPS: TourStep[] = [
     roles: ["admin"],
   },
   {
+    id: "admin-corrections",
+    path: "/admin/corrections",
+    target: "admin-corrections-header",
+    title: "Attendance corrections",
+    body: "When someone forgets to punch, they ask for the day to be fixed. Approving updates their attendance and the reports.",
+    roles: ["admin"],
+  },
+  {
     id: "admin-reports",
     path: "/admin/reports",
     target: "admin-reports-header",
     title: "Reports",
-    body: "A present/absent/late breakdown per employee, with CSV export for payroll.",
+    body: "A present/absent/late breakdown per employee, day by day, with CSV export.",
+    roles: ["admin"],
+  },
+  {
+    id: "admin-payroll",
+    path: "/admin/payroll",
+    target: "admin-payroll-header",
+    title: "Payroll",
+    body: "Payable days, leave and overtime for the month, one row per person. Anything that needs a look before you pay is listed on the person.",
+    roles: ["admin"],
+  },
+  {
+    id: "admin-visits",
+    path: "/admin/visits",
+    target: "admin-visits-header",
+    title: "Field visits",
+    body: "Client visits with a photo, times and place. Switch this on for each person in Employees.",
     roles: ["admin"],
   },
   {
@@ -140,7 +207,7 @@ export const TOUR_STEPS: TourStep[] = [
 /** Targeted feature-by-feature mini-tours launched from the Help tab. */
 export const FEATURE_TOURS: Record<
   Exclude<FeatureTourId, "full">,
-  { label: string; roles?: Array<"employee" | "admin">; steps: TourStep[] }
+  { label: string; roles?: TourAudience[]; steps: TourStep[] }
 > = {
   punch: {
     label: "Punch In & Out",
@@ -176,7 +243,7 @@ export const FEATURE_TOURS: Record<
         path: "/history",
         target: "history-header",
         title: "Browse by month & year",
-        body: "Pick any month and year below to inspect your past punches, holidays, approved leaves, and late marks.",
+        body: "Pick any month and year below to inspect your past punches, holidays, approved leaves, and late marks. Use Request correction on a day from the last 30 days if its times are wrong.",
       },
       {
         id: "feat-history-summary",
@@ -201,8 +268,8 @@ export const FEATURE_TOURS: Record<
         id: "feat-leave-quota",
         path: "/leave",
         target: "leave-quota",
-        title: "Annual usage overview",
-        body: "Track how many days you've used per leave type this year against any informational annual quota. Pending requests can be cancelled right from the list below.",
+        title: "Your leave balance",
+        body: "See the days you have left for each leave type, including days carried over from last year. Leave above your balance is allowed, but those days are without pay.",
       },
     ],
   },
@@ -244,6 +311,31 @@ export const FEATURE_TOURS: Record<
       },
     ],
   },
+  visits: {
+    label: "Field Visits",
+    steps: [
+      {
+        id: "feat-visits",
+        path: "/visits",
+        target: "visits-header",
+        title: "Visiting a client",
+        body: "Enter the client, take a photo of the site and you are checked in. Check out when you leave. Your location is recorded only at those two moments.",
+      },
+    ],
+  },
+  team: {
+    label: "Your Team",
+    roles: ["manager"],
+    steps: [
+      {
+        id: "feat-team",
+        path: "/team",
+        target: "team-header",
+        title: "Your team at a glance",
+        body: "See who is in today, then open Leave requests, Corrections, Roster, Attendance, or Field visits. Only people assigned to you as their manager appear here.",
+      },
+    ],
+  },
   "admin-dashboard": {
     label: "Admin Dashboard",
     roles: ["admin"],
@@ -254,6 +346,45 @@ export const FEATURE_TOURS: Record<
         target: "admin-dashboard-header",
         title: "Organization overview",
         body: "Shows live counts of active employees, active branches, today's punch-ins, and pending leave requests — scoped strictly to your organization.",
+      },
+    ],
+  },
+  "admin-live": {
+    label: "Who's In",
+    roles: ["admin"],
+    steps: [
+      {
+        id: "feat-admin-live",
+        path: "/admin/live",
+        target: "admin-live-header",
+        title: "Everyone, right now",
+        body: "Tap a count to see only those people. People still on last night's shift are included. The page refreshes every 30 seconds.",
+      },
+    ],
+  },
+  "admin-shifts": {
+    label: "Shifts & Reminders",
+    roles: ["admin"],
+    steps: [
+      {
+        id: "feat-admin-shifts",
+        path: "/admin/shifts",
+        target: "admin-shifts-header",
+        title: "Set up shifts",
+        body: "Add a shift with its hours and working days, then give it to people from Employees. Below, choose how long to wait before reminding someone about a missed punch.",
+      },
+    ],
+  },
+  "admin-roster": {
+    label: "Roster",
+    roles: ["admin"],
+    steps: [
+      {
+        id: "feat-admin-roster",
+        path: "/admin/roster",
+        target: "admin-roster-header",
+        title: "Plan the week",
+        body: "Tap a day to set another shift or a day off for one date or a range. A dot marks days that differ from the person's usual shift.",
       },
     ],
   },
@@ -279,7 +410,7 @@ export const FEATURE_TOURS: Record<
         path: "/admin/employees",
         target: "admin-employees-header",
         title: "Manage your team",
-        body: "Create logins, assign branches and roles (Employee or Admin), toggle selfie mode or geofence requirement, reset passwords, or deactivate accounts.",
+        body: "Create logins or import a list, assign branches, managers and roles (Employee or Admin), check or adjust leave balances, toggle selfie mode or geofence requirement, reset passwords, or deactivate accounts.",
       },
     ],
   },
@@ -305,7 +436,7 @@ export const FEATURE_TOURS: Record<
         path: "/admin/leave-types",
         target: "admin-leave-types-header",
         title: "Configure leave categories",
-        body: "Set up paid or unpaid leave types, color badges, and optional annual quotas. Deactivate a type to hide it from new applications while keeping history.",
+        body: "Set up paid or unpaid leave types, color badges, yearly limits and carry-over. Pick January to December or April to March as the leave year. Deactivate a type to hide it from new applications while keeping history.",
       },
     ],
   },
@@ -322,6 +453,19 @@ export const FEATURE_TOURS: Record<
       },
     ],
   },
+  "admin-corrections": {
+    label: "Attendance Corrections",
+    roles: ["admin"],
+    steps: [
+      {
+        id: "feat-admin-corrections",
+        path: "/admin/corrections",
+        target: "admin-corrections-header",
+        title: "Fix missed punches",
+        body: "Compare the recorded and requested times, then approve or reject. The original times are kept with the request.",
+      },
+    ],
+  },
   "admin-reports": {
     label: "Attendance Reports",
     roles: ["admin"],
@@ -331,7 +475,33 @@ export const FEATURE_TOURS: Record<
         path: "/admin/reports",
         target: "admin-reports-header",
         title: "Monthly reports & CSV export",
-        body: "Filter monthly present/absent/late/leave summaries by branch or employee and export formula-safe CSV files for payroll.",
+        body: "Filter monthly present/absent/late/leave summaries, with unpaid leave days, by branch or employee and export formula-safe CSV files.",
+      },
+    ],
+  },
+  "admin-payroll": {
+    label: "Payroll",
+    roles: ["admin"],
+    steps: [
+      {
+        id: "feat-admin-payroll",
+        path: "/admin/payroll",
+        target: "admin-payroll-header",
+        title: "Days to pay",
+        body: "Payable days are every day of the month, less absences and unpaid leave. Open the days to check first, set the overtime limit below, then export.",
+      },
+    ],
+  },
+  "admin-visits": {
+    label: "Field Visits",
+    roles: ["admin"],
+    steps: [
+      {
+        id: "feat-admin-visits",
+        path: "/admin/visits",
+        target: "admin-visits-header",
+        title: "Who went where",
+        body: "Pick the dates to see each visit with its photo, times, note and place on a map. Export them as CSV.",
       },
     ],
   },
@@ -339,7 +509,7 @@ export const FEATURE_TOURS: Record<
 
 export function getTourStepsForId(
   tourId: FeatureTourId,
-  role: "employee" | "admin" | null
+  role: TourAudience | null
 ): { label: string; steps: TourStep[]; isFull: boolean } {
   if (tourId === "full") {
     return {

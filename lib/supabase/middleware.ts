@@ -4,6 +4,9 @@ import { NextResponse, type NextRequest } from "next/server";
 const PUBLIC_PATHS = ["/login", "/forgot-password", "/reset-password", "/~offline"];
 
 export async function updateSession(request: NextRequest) {
+  // Called by a scheduler with no session. Those routes check their own secret.
+  if (request.nextUrl.pathname.startsWith("/api/cron/")) return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

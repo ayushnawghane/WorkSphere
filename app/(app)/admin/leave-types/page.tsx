@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { LeaveTypeForm, type LeaveTypeFormValues } from "@/components/admin/LeaveTypeForm";
+import { LeaveYearSetting } from "@/components/admin/LeaveYearSetting";
 import type { LeaveType } from "@/lib/database.types";
 
 export default function AdminLeaveTypesPage() {
@@ -45,6 +46,7 @@ export default function AdminLeaveTypesPage() {
       name: values.name,
       is_paid: values.is_paid,
       annual_quota: values.annual_quota === "" ? null : Number(values.annual_quota),
+      carry_forward_max: values.annual_quota === "" ? 0 : Number(values.carry_forward_max || 0),
       color: values.color,
       ...(editing ? { is_active: values.is_active } : {}),
     };
@@ -96,6 +98,8 @@ export default function AdminLeaveTypesPage() {
         </button>
       </div>
 
+      <LeaveYearSetting />
+
       <div className="flex flex-col gap-2.5">
         {loading ? (
           Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-2xl" />)
@@ -118,7 +122,10 @@ export default function AdminLeaveTypesPage() {
                     </div>
                     <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                       {lt.is_paid ? "Paid" : "Unpaid"}
-                      {lt.annual_quota != null ? ` · ${lt.annual_quota} days/year` : ""}
+                      {lt.annual_quota != null ? ` · ${lt.annual_quota} days a year` : " · No limit"}
+                      {lt.annual_quota != null && lt.carry_forward_max > 0
+                        ? ` · up to ${lt.carry_forward_max} carried over`
+                        : ""}
                     </p>
                   </div>
                 </button>

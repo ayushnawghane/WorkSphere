@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/supabase/require-admin";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isValidHexColor, parseNumberField, readJsonBody } from "@/lib/validation";
+import { isValidHexColor, parseCarryForward, parseNumberField, readJsonBody } from "@/lib/validation";
 
 export async function GET() {
   const auth = await requireAdmin();
@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
     body.annual_quota === "" || body.annual_quota === null || body.annual_quota === undefined
       ? null
       : parseNumberField(body.annual_quota);
+  const carry_forward_max = parseCarryForward(body.carry_forward_max);
   const color = body.color ? String(body.color) : "#6366f1";
 
   if (!name) {
@@ -43,6 +44,9 @@ export async function POST(request: NextRequest) {
   if (annual_quota !== null && (!Number.isFinite(annual_quota) || annual_quota < 0)) {
     return NextResponse.json({ msg: "Annual quota must be a positive number" }, { status: 422 });
   }
+  if (carry_forward_max === null) {
+    return NextResponse.json({ msg: "Carry-over days must be a whole or half number" }, { status: 422 });
+  }
   if (!isValidHexColor(color)) {
     return NextResponse.json({ msg: "Color must be a valid hex value" }, { status: 422 });
   }
@@ -50,7 +54,7 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("leave_types")
-    .insert({ organization_id: auth.organizationId, name, is_paid, annual_quota, color })
+    .insert({ organization_id: auth.organizationId, name, is_paid, annual_quota, carry_forward_max, color })
     .select("*")
     .single();
 

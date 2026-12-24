@@ -12,6 +12,8 @@ import {
   ChevronDown,
   Search,
   MapPin,
+  MapPinned,
+  Wallet,
   Camera,
   Smartphone,
   BadgeCheck,
@@ -23,9 +25,13 @@ import {
   Bell,
   User,
   Users,
+  AlarmClock,
   CalendarDays,
+  CalendarRange,
+  Radio,
   Tags,
   CalendarCheck2,
+  Clock,
   ClipboardList,
   Layers,
   LayoutDashboard,
@@ -55,13 +61,21 @@ const FEATURE_ICONS: Record<string, typeof Home> = {
   leave: CalendarOff,
   notifications: Bell,
   profile: User,
+  visits: MapPinned,
+  team: Users,
   "admin-dashboard": LayoutDashboard,
+  "admin-live": Radio,
+  "admin-shifts": AlarmClock,
+  "admin-roster": CalendarRange,
   "admin-branches": Building2,
   "admin-employees": Users,
   "admin-holidays": CalendarDays,
   "admin-leave-types": Tags,
   "admin-leave-requests": CalendarCheck2,
+  "admin-corrections": Clock,
   "admin-reports": ClipboardList,
+  "admin-payroll": Wallet,
+  "admin-visits": MapPinned,
   "platform-orgs": Layers,
 };
 
@@ -71,7 +85,7 @@ const BADGE_TONE = {
   violet: "violet",
 } as const;
 
-const CATEGORY_ORDER: GuideCategory[] = ["Personal", "Administration", "Platform"];
+const CATEGORY_ORDER: GuideCategory[] = ["Personal", "Team", "Administration", "Platform"];
 
 export function HelpScreen() {
   const { startTour, access, accessLoading } = useTour();
@@ -300,8 +314,13 @@ function FeatureCard({
   onStartTour: () => void;
 }) {
   const Icon = FEATURE_ICONS[item.id] ?? ShieldCheck;
-  const requiredRoleLabel =
-    item.minAccess === "platform_admin" ? "Platform Admin" : item.minAccess === "admin" ? "Org Admin" : "Employee";
+  const requiredRoleLabel = {
+    platform_admin: "Platform Admin",
+    admin: "Org Admin",
+    manager: "Manager",
+    visitor: "Field staff",
+    employee: "Employee",
+  }[item.minAccess];
 
   return (
     <Card

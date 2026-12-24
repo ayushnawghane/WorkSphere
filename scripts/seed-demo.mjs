@@ -157,6 +157,7 @@ for (const u of users) {
       punch_type: u.punch_type,
       location_required: u.location_required,
       is_active: true,
+      end_date: null,
       tour_completed_at: new Date().toISOString(),
     },
     { onConflict: "id" }
